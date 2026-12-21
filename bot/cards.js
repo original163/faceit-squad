@@ -13,7 +13,19 @@ import {initWasm,Resvg} from '@resvg/resvg-wasm';
 await initWasm(readFileSync(new URL('./node_modules/@resvg/resvg-wasm/index_bg.wasm',import.meta.url)));
 const art=readFileSync(new URL('./assets/duel.png',import.meta.url)).toString('base64');
 const linux=process.platform==='linux';
-const font=linux?{fontBuffers:['LiberationSans-Bold','LiberationSans-BoldItalic'].map(f=>readFileSync(new URL('./fonts/'+f+'.ttf',import.meta.url))),defaultFontFamily:'Liberation Sans'}:{fontBuffers:['Arial Bold','Impact','Arial Bold Italic'].map(f=>readFileSync('/System/Library/Fonts/Supplemental/'+f+'.ttf')),defaultFontFamily:'Arial'};
+function linuxFont(name){
+ const locations=[
+  new URL('./fonts/'+name+'.ttf',import.meta.url),
+  '/usr/share/fonts/truetype/liberation/'+name+'.ttf',
+  '/usr/share/fonts/truetype/liberation2/'+name+'.ttf'
+ ];
+ for(const file of locations){
+  try{return readFileSync(file)}
+  catch(e){if(e.code!=='ENOENT')throw e}
+ }
+ throw new Error('Для карточек нужен Liberation Sans: установите пакет fonts-liberation.');
+}
+const font=linux?{fontBuffers:['LiberationSans-Bold','LiberationSans-BoldItalic'].map(linuxFont),defaultFontFamily:'Liberation Sans'}:{fontBuffers:['Arial Bold','Impact','Arial Bold Italic'].map(f=>readFileSync('/System/Library/Fonts/Supplemental/'+f+'.ttf')),defaultFontFamily:'Arial'};
 const orange='#ff6726',blue='#43cbff',white='#f6f7fa',muted='#aab8ca',bg='#101013';
 const esc=x=>String(x??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const T=(v,x,y,s,c=white,align='start',face='Arial')=>`<text x="${x}" y="${y}" text-anchor="${align}" fill="${c}" font-family="${linux?'Liberation Sans':face}" font-weight="${linux||face==='Arial'?700:400}" font-size="${s}">${esc(v)}</text>`;

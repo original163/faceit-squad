@@ -18,5 +18,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Установить шрифты для карточек
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fonts-liberation
       - run: npm ci --ignore-scripts --no-audit --fund=false
       - run: npm test
