@@ -1,0 +1,19 @@
+{
+  "name": "faceit-vs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "test": "node --test",
+    "inline": "node --env-file=.env inline.js"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "^0.3.0"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
+    "flag-icons": "^7.8.0",
+    "image-size": "^2.3.0",
+    "undici": "^7.30.5"
+  }
+}
