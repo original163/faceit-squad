@@ -13,6 +13,20 @@ Telegram-бот для игроков CS2: статистика FACEIT, срав
 - Интеграция в группы и каналы: рейтинг по Elo, добровольная регистрация, недельная сводка, ответы на команды и отправка карточек.
 - Закрытая аналитика владельца, обратная связь, защита от HTTP 429 и кеширование.
 
+## Интерфейс
+
+Карточки сгенерированы текущей версией бота на вымышленных данных. Аватары демонстрационные; ни один реальный профиль или личный чат не использован.
+
+<img src="docs/screenshots/v1/cover.jpg" alt="Обложка главного меню FACEIT Squad" width="720">
+
+| Профиль игрока | Сравнение игроков |
+| --- | --- |
+| <img src="docs/screenshots/v1/profile.png" alt="Профиль" width="340"> | <img src="docs/screenshots/v1/comparison.png" alt="Сравнение" width="340"> |
+
+| Стиль игры | Форма | Статистика карт |
+| --- | --- | --- |
+| <img src="docs/screenshots/v1/style.png" alt="Стиль игры" width="235"> | <img src="docs/screenshots/v1/form.png" alt="Форма" width="235"> | <img src="docs/screenshots/v1/maps.png" alt="Карты" width="235"> |
+
 ## Архитектура
 
 - `serverless/tgcloud/handlers/` — входные точки Telegram.
