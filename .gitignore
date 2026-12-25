@@ -11,3 +11,13 @@ node_modules/
 coverage/
 state/
 .DS_Store
+
+.tgcloud/
+.bot-data/
+.local-backup/
+backup*/
+*.gpg
+*.tar
+*.jsonl
+__pycache__/
+HANDOFF.md
