@@ -1,0 +1,8 @@
+{
+  // Both jobs are inert while the migration switch is off.
+  "schedules": {
+    "original-weekly": {"task": "originalWeeklyPage", "cron": "*/5 * * * *"},
+    "original-alerts": {"task": "originalAlerts", "cron": "* * * * *"},
+    "original-prune": {"task": "originalAnalyticsPrune", "cron": "15 0 * * *"}
+  }
+}
