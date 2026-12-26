@@ -1,3 +1,4 @@
+import {averageKills,avgKillText} from './player.js';
 const limits=[10,20,50,100,null],codes='abcde',size=5;
 const key=name=>String(name||'—').trim().toLowerCase().replace(/^de_/,'').replace(/[ _-]/g,'').replace(/^dustii$/,'dust2');
 // Stable callback even if the order changes after another match.
@@ -22,14 +23,15 @@ export function mapRows(list,segments){
  const lifetime=new Map(segments.map(s=>[key(s.map),s]));
  const rows=list?[...grouped].map(([id,games])=>({
   map:games[0].map||'—',matches:games.length,wins:games.filter(g=>g.win).length,
-  kd:mean(games,'kd'),adr:mean(games,'adr'),hs:mean(games,'hs')
+  kd:mean(games,'kd'),adr:mean(games,'adr'),hs:mean(games,'hs'),...averageKills(games)
  })):segments;
  return rows.slice().sort((a,b)=>b.matches-a.matches||a.map.localeCompare(b.map)).map(r=>{
   const id=key(r.map),base=lifetime.get(id);
   const title=id==='dust2'?'Dust II':r.map.replace(/^de_/i,'').replace(/^./,v=>v.toUpperCase()).slice(0,24);
   const rate=Number.isFinite(r.wins)?100*r.wins/r.matches:null;
+  const avgKills=list?r.avgKills:Number.isSafeInteger(r.kills)&&r.kills>=0&&Number.isSafeInteger(r.matches)&&r.matches>0?r.kills/r.matches:null;
   return {title,map:r.map,id:token(r.map),image:base?.image,base,matches:r.matches,wins:r.wins,rate,wr:pct(rate),
-   kd:format(r.kd,2),adr:format(r.adr,1),hs:pct(r.hs)};
+   avg:avgKillText({avgKills}),kd:format(r.kd,2),adr:format(r.adr,1),hs:pct(r.hs)};
  });
 }
 export async function showMaps({rawOp,target,options,games,load,lang,send,btn,home,t,esc}){
@@ -73,7 +75,7 @@ export async function showMaps({rawOp,target,options,games,load,lang,send,btn,ho
   keyboard.push(nav);
  }
  const heading=limit?t('Последние матчи'):t('За всё время · 5v5');
- const lines=visible.map(r=>'<b>'+esc(r.map)+'</b> · '+(r.wins??'—')+t(' из ')+r.matches+' · '+r.wr+' · K/D '+r.kd+' · ADR '+r.adr);
+ const lines=visible.map(r=>'<b>'+esc(r.map)+'</b> · '+(r.wins??'—')+t(' из ')+r.matches+' · '+r.wr+' · AVG '+r.avg+' · K/D '+r.kd+' · ADR '+r.adr);
  if(selected>=0)lines.push('HS '+visible[0].hs,t('За всё время · 5v5'),...extra.map(([k,v])=>k+'   '+v));
  const text='📊  <b>'+esc(target)+t('</b>   ·   Карты CS2\n')+heading+t('   ·   Игр: ')+count+'\n\n'+lines.join('\n');
  const mapView={count,selected,page,pages,total:rows.length,extra,rows:visible.map(({base,...r})=>r)};

@@ -200,7 +200,7 @@ export async function menu(update,{api,store,load,games,homeExtras}){
   if(!input&&!nick)return prompt(op,ask);
   const names=pair?input.split(/\s+(?:vs\s+)?/i):[mine,nick||input];
   if(names.length!==2||!names.every(valid)||names[0].toLowerCase()===names[1].toLowerCase())return prompt(pair?'pair':'duel',t('нужны разные игроки. ')+ask);
-  const ps=(await Promise.all(names.map(n=>load(n)))).map(p=>p.error?p:styled(p,options));
+  const ps=(await Promise.all(names.map(n=>load(n,true,options.short?options.limit:20)))).map(p=>p.error?p:styled(p,options));
   const bad=ps.findIndex(p=>p.error);
   if(bad>=0)return send(esc(names[bad])+' · '+esc(t(ps[bad].error)),[[btn(t('Попробовать снова'),pair?'pair':'duel'),home()]]);
   const v=versus(...ps,lang).input_message_content;
@@ -213,7 +213,7 @@ export async function menu(update,{api,store,load,games,homeExtras}){
  if(op==='form')return showForm({rawOp,target,options,games,load,lang,send,btn,home,t,esc});
  if(op==='maps')return showMaps({rawOp,target,options,games,load,lang,send,btn,home,t,esc});
  const extra=op==='details'||op==='badges';
- const base=await load(target,!extra,options.short?options.limit:20);
+ const base=await load(target,op!=='badges',options.short?options.limit:20);
  const p=styled(base,options);
  if(p.error){
   const retry=mine&&mine===target?btn(t('⚙️  Мой ник'),'settings'):btn(t('Другой ник'),save?'save':'find');
@@ -228,7 +228,7 @@ export async function menu(update,{api,store,load,games,homeExtras}){
   const heading=awards?badges.text:details.text;
   const summary=!info?(ru?'Нет данных':'No data'):awards?
    info.badges.map(b=>(b.earned?'✓ ':'')+b.label+' · '+b.desc+'   '+(b.n??'—')+' / '+b.goal).join('\n'):
-   info.style+'\n'+info.metrics.map(r=>r.label+'   '+r.text).join('\n')+'\n'+(ru?'За раунд':'Per round')+'\n'+info.perRound.map(r=>r.label+'   '+r.text).join('\n');
+   info.style+'\n'+avgKillLabel(p)+'   '+avgKillText(p)+'\n'+info.metrics.map(r=>r.label+'   '+r.text).join('\n')+'\n'+(ru?'За раунд':'Per round')+'\n'+info.perRound.map(r=>r.label+'   '+r.text).join('\n');
   return send('🎯 '+esc(p.nick)+' · '+heading+' · '+t('За всё время')+'\n'+summary,
    [[awards?details:badges,btn(t('👤  Профиль'),'view:'+p.nick)],[home()]],{},
    info?{players:[{...p,screen:op}],caption:''}:undefined);

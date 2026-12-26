@@ -1,3 +1,4 @@
+import {averageKills,avgKillLabel,avgKillText} from './player.js';
 const limits=[10,20,50,100];
 const codes='abcd';
 const digits=[0,2,1,1,1,1,1];
@@ -6,6 +7,7 @@ const finite=Number.isFinite;
 const fmt=(n,i)=>finite(n)?n.toFixed(digits[i])+([0,3].includes(i)?'%':''):'—';
 function summary(list){
  return fields.map((field,i)=>{
+  if(field==='kills')return averageKills(list).avgKills;
   const values=list.map(g=>i?g[field]:100*g.win).filter(finite);
   return values.length?Number((values.reduce((a,b)=>a+b,0)/values.length).toFixed(digits[i])):null;
  });
@@ -25,7 +27,7 @@ export function formStats(list,lang){
   best[g.win]=Math.max(best[g.win],run);
   if(i===streak&&g.win===list[0].win)streak++;
  });
- const labels=[tr('Винрейт','Win rate'),'K/D','ADR','HS',tr('Убийства','Kills'),tr('Смерти','Deaths'),tr('Ассисты','Assists')];
+ const labels=[tr('Винрейт','Win rate'),'K/D','ADR','HS','AVG',tr('Смерти','Deaths'),tr('Ассисты','Assists')];
  const now=summary(list.slice(0,half)),before=summary(list.slice(half,2*half));
  const rows=summary(list).map((value,i)=>{
   const a=now[i],b=before[i];
@@ -37,7 +39,7 @@ export function formStats(list,lang){
   kda:[g.kills,g.deaths,g.assists].map(v=>v??'—').join('/'),kd:fmt(g.kd,1),adr:fmt(g.adr,2)}));
  const ranked=matches.filter(g=>g.kd!=='—').sort((a,b)=>Number(b.kd)-Number(a.kd));
  const totals=fields.slice(4).map(k=>list.every(g=>finite(g[k]))?list.reduce((v,g)=>v+g[k],0):'—').join(' / ');
- return {rows,half,wins,streak,best,totals,matches,high:ranked[0],low:ranked.at(-1)};
+ return {rows,half,wins,streak,best,totals,matches,high:ranked[0],low:ranked.at(-1),...averageKills(list)};
 }
 export async function showForm({rawOp,target,options,games,load,lang,send,btn,home,t,esc}){
  const tr=(ru,en)=>lang==='ru'?ru:en;
@@ -66,7 +68,7 @@ export async function showForm({rawOp,target,options,games,load,lang,send,btn,ho
  const compare=half?tr('Последние ','Latest ')+half+tr(' против предыдущих ',' vs previous ')+half:tr('Нужно хотя бы 2 матча','At least 2 matches needed');
  let caption=target+' · '+title+' · '+(screen==='log'?range:tr('Игр: ','Games: ')+n);
  if(screen==='trend'&&half){
-  const key=rows.slice(0,4);
+  const key=rows.slice(0,5);
   for(const sign of [1,-1]){
    const changed=key.filter(r=>sign*r.change>0).map(r=>r.label+' '+r.delta);
    if(changed.length)caption+='\n'+(sign>0?'↗ ':'↘ ')+changed.join(' · ');
@@ -79,7 +81,7 @@ export async function showForm({rawOp,target,options,games,load,lang,send,btn,ho
   text+=compare+'\n'+rows.map(r=>r.label+'   '+r.before+' → '+r.now+'   '+r.delta).join('\n');
   if(high)text+='\nMax K/D   '+esc(high.map)+'   '+high.kd+'\nMin K/D   '+esc(low.map)+'   '+low.kd;
  }
- if(screen==='log')text+=tr('Свежие игры сверху','Newest first')+'\n'+selected.map(g=>(g.win?'🟢':'🔴')+' <b>'+esc(g.map)+'</b>   '+g.score+'\nK/D/A  '+g.kda+'   ·   K/D '+g.kd+'   ·   ADR '+g.adr).join('\n');
+ if(screen==='log')text+=avgKillLabel(stats)+'   '+avgKillText(stats)+'\n'+tr('Свежие игры сверху','Newest first')+'\n'+selected.map(g=>(g.win?'🟢':'🔴')+' <b>'+esc(g.map)+'</b>   '+g.score+'\nK/D/A  '+g.kda+'   ·   K/D '+g.kd+'   ·   ADR '+g.adr).join('\n');
  text+='\nΣ K / D / A   '+totals;
  const keyboard=[limits.map((v,i)=>btn((v===limit?'✓ ':'')+v,screen+codes[i]+':'+target,v===limit?'primary':undefined))];
  if(screen==='log'&&n>5){

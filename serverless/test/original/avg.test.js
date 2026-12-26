@@ -74,3 +74,35 @@ test('private screen uses AVG from its selected period and text fallback has sam
  assert.equal(good.readUInt32BE(16),640);assert.equal(good.readUInt32BE(20),760)
  assert.notDeepEqual(good,absent)
 })
+
+test('AVG comparison uses selected windows, renders a new row and distinguishes unmatched counts',async()=>{
+ const {compareAVG}=await import('../../tgcloud/lib/original/player.js');
+ const {versus,answer}=await import('../../tgcloud/lib/original/inline.js');
+ const {publishReply}=await import('../../tgcloud/lib/original/reply-cards.js');
+ const a={nick:'Alpha',elo:1873,level:9,kd:1.2,adr:81,wr:52,hs:44,matches:213,recent:[],avgKills:17.4,avgCount:20};
+ const b={...a,nick:'Bravo',avgKills:12.3,avgCount:10};
+ assert.deepEqual(compareAVG(a,b),{label:'AVG',left:'17.4 (20)',right:'12.3 (10)',comparable:false});
+ assert.deepEqual(compareAVG(a,{...b,avgCount:20}),{label:'AVG 20',left:'17.4',right:'12.3',comparable:true});
+ assert.match(versus(a,b,'ru').input_message_content.message_text,/17\.4 \(20\).*AVG.*12\.3 \(10\)/);
+ const png=Buffer.from(await render({players:[a,b]},'ru',tr));
+ assert.notDeepEqual(png,Buffer.from(await render({players:[{...a,avgKills:null},b]},'ru',tr)));
+ const calls=[];const load=async(n,full,limit)=>{calls.push([n,full,limit]);return n==='Alpha'?a:b};
+ const result=await answer({id:'i',query:'Alpha vs Bravo',from:{language_code:'ru'}},load);
+ assert.equal(result.results[0].id,'versus');assert.deepEqual(calls.splice(0),[['Alpha',true,20],['Bravo',true,20]]);
+ await publishReply({chat:{id:-10,type:'group'},message_id:4,from:{language_code:'ru'}},{compare:true,names:['Alpha','Bravo'],source:3},{load,api:async()=>({message_id:5})});
+ assert.deepEqual(calls.splice(0),[['Alpha',true,20],['Bravo',true,20]]);
+ const store=new Map([['player:7','Alpha'],['prefs:7',JSON.stringify({short:true,limit:10})]]);
+ const out=[];await menu({callback_query:{data:'d:7:rival:Bravo',id:'q',from:{id:7,language_code:'ru'},message:{chat:{id:7,type:'private'},message_id:4}}},{store,load,games:async()=>[],api:async(method,body,visual)=>{out.push({method,body,visual});return {message_id:4}}});
+ assert.deepEqual(calls,[['Alpha',true,10],['Bravo',true,10]]);assert.ok(out.find(o=>o.visual?.players.length===2));
+});
+test('AVG in form and maps uses complete samples only, and lifetime AVG uses map totals',async()=>{
+ const {formStats}=await import('../../tgcloud/lib/original/form.js');
+ const {mapRows}=await import('../../tgcloud/lib/original/maps.js');
+ const rows=[{map:'mirage',kills:20,win:1,kd:1.2},{map:'mirage',kills:0,win:0,kd:0},{map:'nuke',kills:17,win:1,kd:1.1},{map:'nuke',kills:null,win:0,kd:0}];
+ const f=formStats(rows,'ru');assert.equal(f.rows[4].label,'AVG');assert.equal(f.rows[4].value,'—');assert.equal(f.rows[4].now,'10.0');assert.equal(f.rows[4].before,'—');assert.equal(f.avgKills,null);
+ assert.equal(formStats(rows.slice(0,2),'en').rows[4].value,'10.0');
+ const map=mapRows(rows,[]);assert.equal(map.find(m=>m.map==='mirage').avg,'10.0');assert.equal(map.find(m=>m.map==='nuke').avg,'—');
+ const lifetime=mapRows(null,[{map:'mirage',matches:20,kills:324,wins:11},{map:'nuke',matches:10,kills:null,wins:5}]);assert.equal(lifetime[0].avg,'16.2');assert.equal(lifetime[1].avg,'—');
+ const visual={players:[{nick:'Alpha',mapView:{rows:map,selected:-1,total:2,count:4,extra:[]}}]};
+ const img=Buffer.from(await render(visual,'ru',tr));assert.notDeepEqual(img,Buffer.from(await render({players:[{...visual.players[0],mapView:{...visual.players[0].mapView,rows:map.map(m=>({...m,avg:'—'}))}}]},'ru',tr)));
+});
