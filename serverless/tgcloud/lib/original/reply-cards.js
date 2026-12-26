@@ -35,7 +35,7 @@ export async function publishReply(m,request,{load,api}){
  if(!names.length)return hint(compare?
   tr('Ответь на сообщение с двумя разными никами FACEIT через пробел.','Reply to two different FACEIT nicknames separated by a space.'):
   tr('Ответь на сообщение с одним ником FACEIT.','Reply to a message containing one FACEIT nickname.'));
- const results=await Promise.allSettled(names.map(async n=>load(n,!compare)));
+ const results=await Promise.allSettled(names.map(async n=>load(n,true,20)));
  const invalid=results.findIndex(r=>r.status==='rejected'||r.value?.error||!r.value?.nick);
  if(invalid>=0){
   const reason=results[invalid].value?.error;

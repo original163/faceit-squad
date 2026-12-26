@@ -12,6 +12,13 @@ export function averageKills(games){
 }
 export function avgKillLabel(p){return Number.isSafeInteger(p.avgCount)&&p.avgCount>0?'AVG '+p.avgCount:'AVG'}
 export function avgKillText(p,missing='—'){return Number.isFinite(p.avgKills)?p.avgKills.toFixed(1):missing}
+// Show actual sample sizes; unequal samples must not be silently presented as the same window.
+export function compareAVG(a,b){
+ const count=p=>Number.isSafeInteger(p.avgCount)&&p.avgCount>0?p.avgCount:0;
+ const shared=count(a)>0&&count(a)===count(b);
+ const value=p=>avgKillText(p)+(shared||!count(p)||!Number.isFinite(p.avgKills)?'':' ('+count(p)+')');
+ return {label:shared?'AVG '+count(a):'AVG',left:value(a),right:value(b),comparable:shared&&Number.isFinite(a.avgKills)&&Number.isFinite(b.avgKills)};
+}
 function mapTotals(segments){
  if(!Array.isArray(segments))return [];
  const maps=[];

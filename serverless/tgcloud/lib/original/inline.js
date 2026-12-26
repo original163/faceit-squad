@@ -1,6 +1,6 @@
 import {lastMatch} from './last-match.js';
 import {locale,translator} from './language.js';
-import {avgKillLabel,avgKillText} from './player.js';
+import {avgKillLabel,avgKillText,compareAVG} from './player.js';
 const example='original163 или original163 vs donk';
 const val=(x,suffix='')=>x==null?'—':x+suffix;
 const kd=p=>p.kd==null?'—':p.kd.toFixed(2);
@@ -33,7 +33,8 @@ export function versus(a,b,lang='ru'){
  const title=a.nick+' VS '+b.nick;
  const diff=a.elo==null||b.elo==null?'':a.elo===b.elo?t('Рейтинг равный'):(a.elo>b.elo?a:b).nick+t(' опережает на ')+Math.abs(a.elo-b.elo)+' Elo';
  const desc=val(a.elo)+'  /  '+val(b.elo)+' Elo';
- const stats=[['Elo',p=>val(p.elo)],[t('Уровень'),p=>val(p.level)],['K/D',kd],['ADR',p=>val(p.adr)],[t('Винрейт'),p=>val(p.wr,'%')],[t('Хедшоты'),p=>val(p.hs,'%')],[t('Матчи'),p=>val(p.matches)]];
+ const avg=compareAVG(a,b);
+ const stats=[['Elo',p=>val(p.elo)],[t('Уровень'),p=>val(p.level)],[avg.label,p=>p===a?avg.left:avg.right],['K/D',kd],['ADR',p=>val(p.adr)],[t('Винрейт'),p=>val(p.wr,'%')],[t('Хедшоты'),p=>val(p.hs,'%')],[t('Матчи'),p=>val(p.matches)]];
  const rows=stats.map(([label,f])=>[String(f(a)),label,String(f(b))]);
  const widths=[0,2].map(i=>Math.max(6,...rows.map(row=>row[i].length)));
  const compact=Math.max(widths[0],a.nick.length)+Math.max(widths[1],b.nick.length)>19;
@@ -61,7 +62,7 @@ export async function answer(q,load,decorate=item=>item){
  const names=q.query.trim().split(/\s+vs\s+/i);
  if(names.length>2||names.some(n=>!/^[-_a-z0-9]{1,32}$/i.test(n)))return reply(hint(t('Введи ник FACEIT или два ника через vs'),lang));
  if(names[0].toLowerCase()===names[1]?.toLowerCase())return reply(hint(t('Укажи двух разных игроков'),lang));
- const players=await Promise.all(names.map(n=>load(n,names.length===1)));
+ const players=await Promise.all(names.map(n=>load(n,true,20)));
  const bad=players.findIndex(p=>p.error);
  if(bad>=0)return reply(hint(names[bad]+' · '+t(players[bad].error),lang));
  return reply(decorate(players.length===1?card(players[0],lang):versus(...players,lang),players,lang),30);
