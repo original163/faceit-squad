@@ -2,6 +2,7 @@ import {api,kv} from 'sdk'
 import {trace} from '../trace.js'
 import {menu} from './menu.js'
 import {replyRequest,publishReply} from './reply-cards.js'
+import {membershipRequest,memberAction} from './chat-menu.js'
 import {storage,locked} from './store.js'
 import {source} from './data.js'
 import {transport} from './transport.js'
@@ -21,6 +22,18 @@ export async function runOriginal(update,overrides={}){
  const tr=overrides.trace??trace('original')
  const store=overrides.store??storage,send=overrides.api??transport(update,store,tr)
  const data=overrides.source??source(tr)
+ // Membership callbacks are owner-bound to a private panel but mutate a group roster.
+ // Acquire the actual group/user lock, not just the private chat lock.
+ if(update.callback_query?.data?.startsWith('r:')){
+  const cb=update.callback_query,raw=overrides.api??((method,body)=>api[method](body)),lang=locale(user)
+  const request=await membershipRequest(cb,store)
+  if(!request)return memberAction({cb,lang,store,load:data.load,raw,send})
+  const action=()=>memberAction({cb,lang,store,load:data.load,raw,send})
+  if(overrides.unlocked)return action()
+  const done=await locked(request.chat.id,request.id,action)
+  if(!done)await raw('answerCallbackQuery',{callback_query_id:cb.id,text:lang==='ru'?'Повтори через секунду.':'Please try again shortly.'})
+  return done
+ }
  const job=async()=>{
   const request=!update.callback_query&&replyRequest(m)
   if(request){const event=await publishReply(m,request,{load:data.load,api:send});if(event)try{await record(update,event,'reply')}catch{};return event}

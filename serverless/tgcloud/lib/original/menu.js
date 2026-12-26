@@ -8,6 +8,7 @@ import {lastMatch} from './last-match.js';
 import {locale,translator} from './language.js';
 import {respond} from './commands.js';
 import {versus} from './inline.js';
+import {averageKills,avgKillLabel,avgKillText} from './player.js';
 const esc=v=>String(v??'—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const valid=s=>/^[-_a-z0-9]{1,32}$/i.test(s);
 const heading='🎮 <b>FACEIT Squad</b>   ·   CS2';
@@ -134,7 +135,7 @@ export async function menu(update,{api,store,load,games,homeExtras}){
    '👋 <b>Enter your FACEIT nickname</b>\n\nI’ll show your CS2 profile and save the nickname only after you confirm.'));
   if(!valid(input))return ask(tr('Пришли только ник FACEIT, без ссылки и пробелов.','Send just your FACEIT nickname, without a link or spaces.'));
   let player;
-  try{player=await load(input,false)}catch{player=null}
+  try{player=await load(input,true,20)}catch{player=null}
   if(!player?.nick||player.error||!valid(player.nick)){
    const error=player?.error||'Не удалось получить данные FACEIT. Повтори позже.';
    return ask(esc(t(error))+'\n\n'+tr('Введи ник ещё раз или пропусти этот шаг.','Enter your nickname again or skip this step.'));
@@ -167,8 +168,8 @@ export async function menu(update,{api,store,load,games,homeExtras}){
  }
  if(op==='guide'){
   const ru=lang==='ru';
-  const text=ru?'👥 <b>Интеграция в чат</b>\n\nДобавь FACEIT Squad в вашу группу, чтобы сравнивать игроков и вести общий рейтинг Elo.\n\n<b>1. Добавь бота</b> — нажми кнопку ниже и выбери группу.\n<b>2. Открой общее меню</b> — отправь /menu@FaceitOriginalBot и закрепи меню.\n<b>3. Вступи в рейтинг</b> — каждый участник сохраняет свой ник в личке, затем нажимает «Рейтинг чата» → «Участвовать».\n\nДля обычного рейтинга права администратора не нужны. Для удаления команд нужны соответствующие права.':
-   '👥 <b>Chat integration</b>\n\nAdd FACEIT Squad to your group to compare players and keep a shared Elo leaderboard.\n\n<b>1. Add the bot</b> — use the button below and choose a group.\n<b>2. Open the shared menu</b> — send /menu@FaceitOriginalBot and pin the menu.\n<b>3. Join the leaderboard</b> — each participant links their nickname in private, then taps Leaderboard → Join.\n\nAdmin privileges are not required for the leaderboard. Deleting commands requires the relevant permission.';
+  const text=ru?'👥 <b>Интеграция в чат</b>\n\nДобавь FACEIT Squad в вашу группу, чтобы сравнивать игроков и вести общий рейтинг Elo.\n\n<b>1. Добавь бота</b> — нажми кнопку ниже и выбери группу.\n<b>2. Открой общее меню</b> — отправь /menu@FaceitOriginalBot и закрепи меню.\n<b>3. Вступи в рейтинг</b> — каждый участник сохраняет свой ник в личке, затем нажимает «Рейтинг чата» → «Моё участие».\n\nДля обычного рейтинга права администратора не нужны. Для удаления команд нужны соответствующие права.':
+   '👥 <b>Chat integration</b>\n\nAdd FACEIT Squad to your group to compare players and keep a shared Elo leaderboard.\n\n<b>1. Add the bot</b> — use the button below and choose a group.\n<b>2. Open the shared menu</b> — send /menu@FaceitOriginalBot and pin the menu.\n<b>3. Join the leaderboard</b> — each participant links their nickname in private, then taps Leaderboard → My membership.\n\nAdmin privileges are not required for the leaderboard. Deleting commands requires the relevant permission.';
   return send(text,[[{text:ru?'➕ Добавить бота в чат':'➕ Add bot to chat',url:'https://t.me/FaceitOriginalBot?startgroup=squad',style:'primary'}],
    [btn(ru?'📢 Интеграция в канал':'📢 Channel integration','guidechannel')],[{text:ru?'📨 Пригласить друзей':'📨 Invite friends',url:'https://t.me/share/url?url='+encodeURIComponent('https://t.me/FaceitOriginalBot?start=invite')}],back()]);
  }
@@ -242,13 +243,13 @@ export async function menu(update,{api,store,load,games,homeExtras}){
   if(!list.length)return send(t('Не удалось получить историю матчей.'),[[btn(t('Повторить'),'view:'+p.nick),btn(t('⚙️  Настройки'),'period')]]);
   const wins=list.filter(g=>g.win).length;
   const mean=k=>list.every(g=>Number.isFinite(g[k]))?Number(avg(list,k)):null;
-  Object.assign(p,{period:list.length,matches:list.length,wins,wr:Math.round(wins*100/list.length),kd:mean('kd'),adr:mean('adr'),hs:Math.round(mean('hs')??NaN),recent:list.slice(0,5).map(g=>String(g.win))});
+  Object.assign(p,{...averageKills(list),period:list.length,matches:list.length,wins,wr:Math.round(wins*100/list.length),kd:mean('kd'),adr:mean('adr'),hs:Math.round(mean('hs')??NaN),recent:list.slice(0,5).map(g=>String(g.win))});
   if(!Number.isFinite(p.hs))p.hs=null;
  }
  const label=p.period?t('Последние ')+p.period:t('За всё время');
  const pct=v=>v==null?'—':v+'%';
  const body='🎯  <b>'+esc(p.nick)+'</b>   ·   CS2\n<b>'+esc(p.elo)+t(' Elo</b>   ·   Уровень ')+esc(p.level)+'\n\n'+
-  (goal?goal.text+'\n\n':'')+'<b>'+label+'</b>\n'+esc(p.matches)+t(' матчей   ·   ')+pct(p.wr)+t(' побед\nK/D  <b>')+esc(p.kd?.toFixed(2))+'</b>   ·   ADR  <b>'+esc(p.adr)+'</b>   ·   HS  <b>'+pct(p.hs)+'</b>\n\n'+
+  (goal?goal.text+'\n\n':'')+'<b>'+label+'</b>\n'+esc(p.matches)+t(' матчей   ·   ')+pct(p.wr)+t(' побед\nK/D  <b>')+esc(p.kd?.toFixed(2))+'</b>   ·   ADR  <b>'+esc(p.adr)+'</b>   ·   HS  <b>'+pct(p.hs)+'</b>\n'+avgKillLabel(p)+'  <b>'+avgKillText(p)+'</b>\n\n'+
   t('Последние игры   ')+(p.recent.map(v=>+v?'🟩':'🟥').join('')||'—')+(last?'\n'+last.line:'')+(save?t('\n\n✓ Ник сохранён'):'');
  const rows=[[btn(t('📊  Форма'),'form:'+p.nick),btn(t('🗺  Карты'),'maps:'+p.nick)],
   [btn(own||!mine?t('⚔️  Сравнить'):t('⚔️  Сравнить со мной'),own||!mine?'compare':'rival:'+p.nick,'primary')]];

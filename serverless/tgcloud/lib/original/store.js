@@ -13,6 +13,7 @@ export const storage={
   const personal=['player:','prefs:','goal:','screen:','protected:','draft:feedback:','report:alerts:']
   for(const name of personal)await kv.delete(prefix+name+id)
   await kv.delete(prefix+'draft:'+id+':0:'+id)
+  await kv.delete(prefix+'draft:rank:'+id)
   let cursor
   do{
    const page=await kv.list({prefix:prefix+'team:',cursor,limit:100})
