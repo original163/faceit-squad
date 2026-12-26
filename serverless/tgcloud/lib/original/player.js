@@ -3,6 +3,15 @@ import {finishedAt} from './last-match.js';
 function num(v) {
   return v == null || String(v).trim()==='' || !Number.isFinite(+v) ? null : +v;
 }
+// AVG is mean kills per completed match, not K/D or career kills / total games.
+// Recent sample size travels with the value; incomplete histories cannot invent an average.
+export function averageKills(games){
+ const count=Array.isArray(games)?games.length:0;
+ const known=count>0&&games.every(g=>Number.isSafeInteger(g?.kills)&&g.kills>=0);
+ return {avgKills:known?games.reduce((sum,g)=>sum+g.kills,0)/count:null,avgCount:count};
+}
+export function avgKillLabel(p){return Number.isSafeInteger(p.avgCount)&&p.avgCount>0?'AVG '+p.avgCount:'AVG'}
+export function avgKillText(p,missing='—'){return Number.isFinite(p.avgKills)?p.avgKills.toFixed(1):missing}
 function mapTotals(segments){
  if(!Array.isArray(segments))return [];
  const maps=[];
@@ -48,7 +57,7 @@ export async function lookup(nick,key,request,cache,profile=false,limit=20){
       profile?recent(nick,key,request,cache,playerId,limit):null
     ]);
     if(!hit&&!player.error) await cache?.set(id,{playerId,player},{ttl:180});
-    return games?.[0]?.finishedAt&&!player.error?{...player,lastMatchAt:games[0].finishedAt}:player;
+    return profile&&!player.error?{...player,...averageKills(games),...(games?.[0]?.finishedAt?{lastMatchAt:games[0].finishedAt}:{})}:player;
   }catch(e){
     return {error:({401:'Проверь ключ FACEIT.',403:'Нет доступа к FACEIT.',404:'Игрок или статистика CS2 не найдены.',429:'Лимит FACEIT. Попробуй позже.'})[e]||'Не удалось получить данные FACEIT. Повтори позже.'};
   }

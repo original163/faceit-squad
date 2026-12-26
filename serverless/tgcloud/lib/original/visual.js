@@ -9,6 +9,7 @@ import {rank} from '../rank.js'
 import {describe} from './career.js'
 import {progress} from './settings.js'
 import {lastMatch} from './last-match.js'
+import {avgKillLabel,avgKillText} from './player.js'
 const value=(n,d=0)=>Number.isFinite(n)?n.toFixed(d):'-'
 const textValue=v=>v??'-'
 export async function render(visual,lang,tr){
@@ -106,8 +107,11 @@ export async function render(visual,lang,tr){
   box(32,339,576,14,5);if(frac>0)box(32,339,Math.round(576*frac),14,accent)
   text(g?g.label+' '+p.goal+' ELO / '+g.percent+'%':r.max?t('МАКС. УРОВЕНЬ','MAX LEVEL'):r.next?t('ДО УРОВНЯ ','TO LEVEL ')+(p.level+1)+' · '+r.remaining+' ELO':'LVL '+textValue(p.level),35,369,3,2,570,true)
   divider(408)
-  const rows=[['K/D',value(p.kd,2)],['ADR',value(p.adr,1)],[t('ВИНРЕЙТ','WIN RATE'),value(p.wr)+'%'],['HS %',value(p.hs)+'%'],[t('МАТЧИ','MATCHES'),textValue(p.matches)],[t('ПОБЕДЫ','WINS'),textValue(p.wins)]]
-  rows.forEach(([s,v],j)=>{const x=28+j%3*196,y=427+Math.floor(j/3)*91;label(s,x,y,190,2,4);label(v,x,y+29,190,5,2)})
+  const rows=[
+   [[avgKillLabel(p),avgKillText(p,'-')],['K/D',value(p.kd,2)],['ADR',value(p.adr,1)]],
+   [[t('ВИНРЕЙТ','WIN RATE'),value(p.wr)+'%'],['HS %',value(p.hs)+'%'],[t('МАТЧИ','MATCHES'),textValue(p.matches)],[t('ПОБЕДЫ','WINS'),textValue(p.wins)]]
+  ]
+  rows.forEach((row,i)=>{const w=Math.floor(588/row.length),y=427+i*91;row.forEach(([s,v],j)=>{const x=26+j*w;label(s,x,y,w-6,2,4);label(v,x,y+29,w-6,5,2)})})
   divider(614)
   const last=lastMatch(p.lastMatchAt,lang,Date.now(),p.zone)
   text(last?.line??t('ПОСЛЕДНИЕ ИГРЫ','RECENT MATCHES'),32,634,2,4,570,true)
