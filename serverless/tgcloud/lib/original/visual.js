@@ -9,7 +9,7 @@ import {rank} from '../rank.js'
 import {describe} from './career.js'
 import {progress} from './settings.js'
 import {lastMatch} from './last-match.js'
-import {avgKillLabel,avgKillText} from './player.js'
+import {avgKillLabel,avgKillText,compareAVG} from './player.js'
 const value=(n,d=0)=>Number.isFinite(n)?n.toFixed(d):'-'
 const textValue=v=>v??'-'
 export async function render(visual,lang,tr){
@@ -36,14 +36,15 @@ export async function render(visual,lang,tr){
    label('VS',260,123,120,7,2);flag(box,players[0].country,48,272);flag(box,players[1].country,568,272)
    label(players[0].nick,24,228,275,4,2);label(players[1].nick,341,228,275,4,2)
    label('LVL '+textValue(players[0].level),24,270,275,3,3);label('LVL '+textValue(players[1].level),341,270,275,3,8)
-   const rows=[['ELO','elo',0],['K/D','kd',2],['ADR','adr',1],[t('ВИНРЕЙТ','WIN RATE'),'wr',0],['HS %','hs',0],[t('МАТЧИ','MATCHES'),'matches',0]]
+   const avg=compareAVG(players[0],players[1]);
+   const rows=[['ELO','elo',0],[avg.label,'avgKills',1],['K/D','kd',2],['ADR','adr',1],[t('ВИНРЕЙТ','WIN RATE'),'wr',0],['HS %','hs',0],[t('МАТЧИ','MATCHES'),'matches',0]]
    rows.forEach(([s,k,d],j)=>{
     const y=320+j*62
     box(20,y,600,56,j%2?1:5)
-    const a=players[0][k],b=players[1][k],both=Number.isFinite(a)&&Number.isFinite(b)
-    label(value(a,d),26,y+16,210,4,both&&a>b?3:2)
+    const a=players[0][k],b=players[1][k],both=k==='avgKills'?avg.comparable:Number.isFinite(a)&&Number.isFinite(b)
+    label(k==='avgKills'?avg.left:value(a,d),26,y+16,210,4,both&&a>b?3:2)
     label(s,236,y+20,168,2,4)
-    label(value(b,d),404,y+16,210,4,both&&b>a?8:2)
+    label(k==='avgKills'?avg.right:value(b,d),404,y+16,210,4,both&&b>a?8:2)
    })
    return
   }
@@ -58,7 +59,8 @@ export async function render(visual,lang,tr){
     else sprite(box,v.map,28,y+4,detail?4:3)
     const tx=art?36:detail?230:184,ty=detail?y+114:y+11
     text(v.title,tx,ty,4,2,Math.max(150,436-tx),true);text(v.wr,468,ty,4,c,142,true)
-    text((v.wins??'-')+' / '+v.matches+'     K/D '+v.kd+'     ADR '+v.adr+(detail?'     HS '+v.hs:''),tx,ty+36,2,2,610-tx,true)
+    text((v.wins??'-')+' / '+v.matches+'   AVG '+(v.avg??'-'),tx,ty+36,2,2,610-tx,true)
+    text('K/D '+v.kd+'   ADR '+v.adr+(detail?'   HS '+v.hs:''),tx,ty+52,2,2,610-tx,true)
     if(v.rate>0)box(22,y+h-6,Math.round(v.rate*5.96),5,c)
    }
    if(m.selected>=0)m.extra.forEach(([s,v],j)=>{const y=327+j*63;box(22,y,596,55,1);text(s,36,y+9,2,4,400,true);label(v,440,y+15,168,3,2)})
@@ -75,6 +77,7 @@ export async function render(visual,lang,tr){
      text(g.map,40,y+14,4,2,360,true);label(g.score,432,y+16,170,3,g.win?6:7)
      text('KDA '+g.kda+' / K/D '+g.kd+' / ADR '+g.adr,40,y+54,2,4,564,true)
     })
+    label(avgKillLabel(f)+'  '+avgKillText(f,'-'),24,652,592,3,3)
    }else f.rows.forEach((r,j)=>{
     const y=155+j*69
     box(24,y,592,61,j%2?1:5)
@@ -89,6 +92,7 @@ export async function render(visual,lang,tr){
   text(p.nick,238,83,4,2,380,true);text(p.elo,238,134,8,2,366,true)
   text('ELO / LVL '+textValue(p.level),242,204,3,accent,365,true);flag(box,p.country,192,210)
   const info=p.career?describe(p.career,lang):null
+  if(p.screen==='details')text(avgKillLabel(p)+'  '+avgKillText(p,'-'),242,235,2,accent,365,true)
   if(info){text(t('СТИЛЬ: ','STYLE: ')+info.style,35,262,3,2,570,true);text(t('ЗНАЧОК: ','BADGE: ')+info.main,35,294,3,accent,570,true)}
   if(p.screen&&info){
    const data=p.screen==='badges'?info.badges.map(b=>[b.label,(b.n??'-')+' / '+b.goal,b.earned,null]):[...info.metrics.map(v=>[v.label,v.text,false,v.v]),...info.perRound.map(v=>[v.label,v.text,false,null])]
