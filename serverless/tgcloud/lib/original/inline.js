@@ -1,5 +1,6 @@
 import {lastMatch} from './last-match.js';
 import {locale,translator} from './language.js';
+import {avgKillLabel,avgKillText} from './player.js';
 const example='original163 или original163 vs donk';
 const val=(x,suffix='')=>x==null?'—':x+suffix;
 const kd=p=>p.kd==null?'—':p.kd.toFixed(2);
@@ -19,7 +20,7 @@ export function card(p,lang='ru'){
  const t=translator(lang);
  const last=lastMatch(p.lastMatchAt,lang,Date.now(),p.zone);
  const title=p.nick+' · '+val(p.elo)+t(' Elo · ур. ')+val(p.level);
- const desc='K/D '+kd(p)+'   ·   ADR '+val(p.adr)+t('   ·   Победы ')+val(p.wr,'%');
+ const desc=avgKillLabel(p)+' '+avgKillText(p)+'   ·   K/D '+kd(p)+'   ·   ADR '+val(p.adr)+t('   ·   Победы ')+val(p.wr,'%');
  return article('profile',title,desc,[
    'FACEIT  /  CS2  ·  '+p.nick,
    val(p.elo)+t(' Elo   ·   Уровень ')+val(p.level),

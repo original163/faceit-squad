@@ -1,6 +1,6 @@
 import {kv,cache} from 'sdk'
 import {reserve,recent} from '../profile.js'
-import {normalize} from './player.js'
+import {normalize,averageKills} from './player.js'
 const valid=n=>typeof n==='string'&&/^[-_a-z0-9]{1,32}$/i.test(n)
 const error=e=>({error:({key:'Ключ FACEIT ещё не подключён.',missing:'Игрок или статистика CS2 не найдены.',auth:'Нет доступа к FACEIT.',limit:'Лимит FACEIT API. Попробуйте позже.'})[e?.message]??'Не удалось получить данные FACEIT. Повтори позже.'})
 export function source(tr){
@@ -37,7 +37,7 @@ export function source(tr){
  }
  const load=async(nick,full=false,limit=20)=>{
   const p={...await profile(nick)}
-  if(!p.error&&full)try{const history=await recent(p,tr,limit);if(history[0]?.finishedAt)p.lastMatchAt=history[0].finishedAt;if(p.warning?.message==='limit')p.warning=error(p.warning).error}catch(e){p.warning=error(e).error}
+  if(!p.error&&full)try{const history=await recent(p,tr,limit);Object.assign(p,averageKills(history));if(history[0]?.finishedAt)p.lastMatchAt=history[0].finishedAt;if(p.warning?.message==='limit')p.warning=error(p.warning).error}catch(e){p.warning=error(e).error}
   return p
  }
  return {load,games}
