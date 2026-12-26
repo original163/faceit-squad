@@ -346,3 +346,40 @@ test('one visible personal card across menu, navigation, nickname input, and saf
  await assert.rejects(runOriginal(tap(chat,current,'d:7:mine'),ctx()),/processing failed/)
  assert.equal(serial,count);assert.equal(live.size,1)
 })
+
+test('group leaderboard keyboard stays shared; each personal panel offers only the correct action',async()=>{
+ await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ await storage.set('team:-10',JSON.stringify({'7':'Alpha'}))
+ await runOriginal(groupMessage('/menu'),ctx())
+ const state=JSON.parse(await storage.get('shared:-10'))
+ await runOriginal(tap(group,state.msg,'d:0:top'),ctx())
+ const board=calls.findLast(x=>x.chat_id===-10&&x.reply_markup)
+ const actions=board.reply_markup.inline_keyboard.flat().map(b=>b.callback_data)
+ assert.ok(actions.includes('d:0:member'));assert.ok(!actions.includes('d:0:join'));assert.ok(!actions.includes('d:0:leave'))
+ calls.length=0
+ await runOriginal(tap(group,state.msg,'d:0:member',7),ctx())
+ const p7=calls.find(x=>x.chat_id===7&&x.method==='sendMessage')
+ const s7=JSON.parse(await storage.get('draft:rank:7'))
+ const leave=p7.reply_markup.inline_keyboard[0][0]
+ assert.equal(leave.text,'Выйти из рейтинга');assert.match(leave.callback_data,/:leave$/)
+ assert.ok(!calls.some(x=>x.chat_id===-10))
+ calls.length=0
+ await runOriginal(tap(group,state.msg,'d:0:member',8),ctx())
+ const p8=calls.find(x=>x.chat_id===8&&x.method==='sendMessage')
+ const s8=JSON.parse(await storage.get('draft:rank:8'))
+ const join=p8.reply_markup.inline_keyboard[0][0]
+ assert.match(join.text,/Участвовать/);assert.match(join.callback_data,/:join$/)
+ assert.ok(!calls.some(x=>x.chat_id===-10))
+ calls.length=0
+ await runOriginal(tap({id:8,type:'private'},s8.msg,leave.callback_data,8),ctx())
+ assert.deepEqual(JSON.parse(await storage.get('team:-10')),{'7':'Alpha'})
+ assert.ok(calls.some(x=>x.method==='answerCallbackQuery'&&x.show_alert))
+ await runOriginal(tap({id:8,type:'private'},s8.msg,join.callback_data,8),ctx())
+ assert.deepEqual(JSON.parse(await storage.get('team:-10')),{'7':'Alpha','8':'Bravo'})
+ assert.equal(calls.findLast(x=>x.chat_id===8&&x.method==='editMessageText').reply_markup.inline_keyboard[0][0].text,'Выйти из рейтинга')
+ await runOriginal(tap({id:7,type:'private'},s7.msg,leave.callback_data,7),ctx())
+ assert.deepEqual(JSON.parse(await storage.get('team:-10')),{'8':'Bravo'})
+ assert.match(calls.findLast(x=>x.chat_id===7&&x.method==='editMessageText').reply_markup.inline_keyboard[0][0].text,/Участвовать/)
+ assert.equal(await storage.get('screen:7'),undefined)
+ assert.equal(JSON.parse(await storage.get('shared:-10')).msg,state.msg)
+})
