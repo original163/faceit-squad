@@ -71,7 +71,7 @@ test('original renderer outputs PNG, profile and pair, no live API',async()=>{
   const bytes=Buffer.from(await render({players},'ru',tr))
   assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
   assert.equal(bytes.readUInt32BE(16),640)
-  assert.equal(bytes.readUInt32BE(20),players.length?760:300)
+  assert.equal(bytes.readUInt32BE(20),players.length===1?700:players.length===2?760:300)
  }
 })
 test('serverless original data source uses real provider 429 cooldown and no further GET',async()=>{

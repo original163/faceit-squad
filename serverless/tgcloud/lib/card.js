@@ -81,7 +81,7 @@ export function card(p,isDemo=false,portrait=null,paint=null){
   for(let i=0;i<3;i++) for(let y=0;y<18;y++) box(34+16*i-(y>>1),24+y,10,1,3)
   const brandWidth=text('FACEIT / SQUAD',94,26,2,2)
   if(paint?.font==='inter'&&paint.version)text('v'+paint.version,94+brandWidth+10,27,1.45,4,95,true)
-  text(isDemo?'CS2 / DEMO':paint?.period?'CS2 / '+paint.period:'CS2 / LIFE',440,26,2,isDemo?3:4)
+  if(paint?.font!=='inter')text(isDemo?'CS2 / DEMO':paint?.period?'CS2 / '+paint.period:'CS2 / LIFE',440,26,2,isDemo?3:4)
   if(paint){
     paint(text,box)
     return png(pixels,paint.faces?.length?paint.faces:null,paint.colors?paint.colors.concat(palette.slice(10)):palette,paint.backgrounds??[],runs)
