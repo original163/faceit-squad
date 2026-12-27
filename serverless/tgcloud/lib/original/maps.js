@@ -78,6 +78,7 @@ export async function showMaps({rawOp,target,options,games,load,lang,send,btn,ho
  const lines=visible.map(r=>'<b>'+esc(r.map)+'</b> · '+(r.wins??'—')+t(' из ')+r.matches+' · '+r.wr+' · AVG '+r.avg+' · K/D '+r.kd+' · ADR '+r.adr);
  if(selected>=0)lines.push('HS '+visible[0].hs,t('За всё время · 5v5'),...extra.map(([k,v])=>k+'   '+v));
  const text='📊  <b>'+esc(target)+t('</b>   ·   Карты CS2\n')+heading+t('   ·   Игр: ')+count+'\n\n'+lines.join('\n');
- const mapView={count,selected,page,pages,total:rows.length,extra,rows:visible.map(({base,...r})=>r)};
+ const wins=rows.every(r=>Number.isSafeInteger(r.wins)&&r.wins>=0&&r.wins<=r.matches)?rows.reduce((n,r)=>n+r.wins,0):null;
+ const mapView={count,wins,selected,page,pages,total:rows.length,extra,lifetime:!limit,rows:visible.map(({base,...r})=>r)};
  return send(text,keyboard,{},{players:[{nick:target,period:limit?count:undefined,theme:options.theme,zone:options.zone,staleAt:list?.staleAt??player.staleAt,warning:list?.warning??player.warning,mapView}],caption:''});
 }

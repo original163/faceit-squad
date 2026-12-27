@@ -39,14 +39,14 @@ export function formStats(list,lang){
   kda:[g.kills,g.deaths,g.assists].map(v=>v??'—').join('/'),kd:fmt(g.kd,1),adr:fmt(g.adr,2)}));
  const ranked=matches.filter(g=>g.kd!=='—').sort((a,b)=>Number(b.kd)-Number(a.kd));
  const totals=fields.slice(4).map(k=>list.every(g=>finite(g[k]))?list.reduce((v,g)=>v+g[k],0):'—').join(' / ');
- return {rows,half,wins,streak,best,totals,matches,high:ranked[0],low:ranked.at(-1),...averageKills(list)};
+ return {rows,half,wins,streak,best,totals,matches,high:ranked[0],low:ranked.at(-1),chart:list.slice().reverse().map(g=>({kills:Number.isSafeInteger(g.kills)&&g.kills>=0?g.kills:null,win:g.win})),...averageKills(list)};
 }
 export async function showForm({rawOp,target,options,games,load,lang,send,btn,home,t,esc}){
  const tr=(ru,en)=>lang==='ru'?ru:en;
  // Old form0…form19 buttons still open the corresponding history page.
  const [,mode,code,index]=rawOp.match(/^(form|trend|log)([a-d]?)(\d{0,2})$/);
  const screen=mode==='form'&&index?'log':mode;
- const limit=code?limits[codes.indexOf(code)]:options.limit;
+ const limit=Math.max(20,code?limits[codes.indexOf(code)]:options.limit||20);
  const suffix=codes[limits.indexOf(limit)];
  const link=(op,page='')=>op+suffix+page+':'+target;
  const list=await games(target,limit);
@@ -83,7 +83,7 @@ export async function showForm({rawOp,target,options,games,load,lang,send,btn,ho
  }
  if(screen==='log')text+=avgKillLabel(stats)+'   '+avgKillText(stats)+'\n'+tr('Свежие игры сверху','Newest first')+'\n'+selected.map(g=>(g.win?'🟢':'🔴')+' <b>'+esc(g.map)+'</b>   '+g.score+'\nK/D/A  '+g.kda+'   ·   K/D '+g.kd+'   ·   ADR '+g.adr).join('\n');
  text+='\nΣ K / D / A   '+totals;
- const keyboard=[limits.map((v,i)=>btn((v===limit?'✓ ':'')+v,screen+codes[i]+':'+target,v===limit?'primary':undefined))];
+ const keyboard=[limits.slice(1).map(v=>btn((v===limit?'✓ ':'')+v,screen+codes[limits.indexOf(v)]+':'+target,v===limit?'primary':undefined))];
  if(screen==='log'&&n>5){
   const nav=[];
   if(page)nav.push(btn(tr('‹ Новее','‹ Newer'),link('log',page-1)));

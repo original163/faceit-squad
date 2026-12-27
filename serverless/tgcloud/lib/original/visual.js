@@ -11,6 +11,7 @@ import {describe} from './career.js'
 import {progress} from './settings.js'
 import {lastMatch} from './last-match.js'
 import {avgKillLabel,avgKillText,compareAVG} from './player.js'
+import {formDashboard,mapsDashboard,badgeDashboard} from './dashboard.js'
 const value=(n,d=0)=>Number.isFinite(n)?n.toFixed(d):'-'
 const textValue=v=>v??'-'
 export async function render(visual,lang,tr){
@@ -51,26 +52,11 @@ export async function render(visual,lang,tr){
    })
    return
   }
-  if(p.mapView){
-   label(p.nick,28,66,300,4,2);label(t('КАРТЫ','MAPS'),340,70,270,3,3)
-   const m=p.mapView
-   for(const [j,v] of m.rows.entries()){
-    const y=115+j*100,c=v.rate==null?4:v.rate<45?7:v.rate<55?3:6
-    const detail=m.selected>=0,h=detail?190:90,art=images[j]
-    box(22,y,596,h,art?255:1)
-    if(art)paint.backgrounds.push({...art,x:22,y,width:596,height:h})
-    else sprite(box,v.map,28,y+4,detail?4:3)
-    const tx=art?36:detail?230:184,ty=detail?y+114:y+11
-    text(v.title,tx,ty,4,2,Math.max(150,436-tx),true);text(v.wr,468,ty,4,c,142,true)
-    text((v.wins??'-')+' / '+v.matches+'   AVG '+(v.avg??'-'),tx,ty+36,2,2,610-tx,true)
-    text('K/D '+v.kd+'   ADR '+v.adr+(detail?'   HS '+v.hs:''),tx,ty+52,2,2,610-tx,true)
-    if(v.rate>0)box(22,y+h-6,Math.round(v.rate*5.96),5,c)
-   }
-   if(m.selected>=0)m.extra.forEach(([s,v],j)=>{const y=327+j*63;box(22,y,596,55,1);text(s,36,y+9,2,4,400,true);label(v,440,y+15,168,3,2)})
-   label(t('ИГР: ','GAMES: ')+m.count,24,645,592,3,4);return
-  }
+  if(p.mapView){mapsDashboard(p,t,box,text,label,images,paint.backgrounds);return}
+  if(p.screen==='badges'){badgeDashboard(p,lang,t,box,text,label);return}
   if(p.form){
    const f=p.form
+   if(f.screen==='form'){formDashboard(p,t,box,text,label);return}
    label(p.nick,26,66,280,4,2);label(f.title,310,66,304,3,3)
    label(f.record,24,110,360,3,4);label(t('ИГР: ','GAMES: ')+p.period,396,110,220,3,3)
    if(f.screen==='log'){
@@ -96,11 +82,12 @@ export async function render(visual,lang,tr){
   text('ELO / LVL '+textValue(p.level),242,204,3,accent,365,true);flag(box,p.country,192,210)
   const info=p.career?describe(p.career,lang):null
   if(p.screen==='details')text(avgKillLabel(p)+'  '+avgKillText(p,'-'),242,235,2,accent,365,true)
-  if(info){text(t('СТИЛЬ: ','STYLE: ')+info.style,35,262,3,2,570,true);text(t('ЗНАЧОК: ','BADGE: ')+info.main,35,294,3,accent,570,true)}
+  if(info){text(t('СТИЛЬ: ','STYLE: ')+info.style,35,262,3,2,570,true)}
+  if(p.awards)text(t('ДОСТИЖЕНИЯ SQUAD: ','SQUAD ACHIEVEMENTS: ')+p.awards.earned+' / 3',35,294,2.6,accent,570,true)
   if(p.screen&&info){
-   const data=p.screen==='badges'?info.badges.map(b=>[b.label,(b.n??'-')+' / '+b.goal,b.earned,null]):[...info.metrics.map(v=>[v.label,v.text,false,v.v]),...info.perRound.map(v=>[v.label,v.text,false,null])]
+   const data=[...info.metrics.map(v=>[v.label,v.text,false,v.v]),...info.perRound.map(v=>[v.label,v.text,false,null])]
    data.forEach(([s,v,ok,ratio],j)=>{
-    const y=343+j*45,percentage=p.screen!=='badges'&&j<info.metrics.length
+    const y=343+j*45,percentage=j<info.metrics.length
     box(24,y,592,40,1)
     text(s,34,y+(percentage?5:10),2,4,375,true);label(v,420,y+(percentage?5:10),180,2,ok?6:2)
     if(percentage){
@@ -127,10 +114,10 @@ export async function render(visual,lang,tr){
  }
  paint.font='inter'
  paint.version=version
- paint.height=!players.length?300:players.length===1&&!p.mapView&&!p.form&&!p.screen?700:760
+ paint.height=!players.length?300:players.length===1&&!p.mapView&&!p.form&&!p.screen?700:p.mapView?.selected<0?Math.max(420,311+p.mapView.rows.length*81):p.form?.screen==='form'?686:p.screen==='badges'?724:760
  paint.period=players.length===2?'VS':players.length?'LIFE':'HOME'
  paint.faces=[]
  paint.backgrounds=[]
- paint.colors=[0x101013,0x222226,0xf6f7fa,0xff6726,0xaab8ca,0x303a4b,0x61eab8,0xff626e,0x43cbff,0x38383d]
+ paint.colors=[0x101013,0x222226,0xf6f7fa,0xff6726,0xaab8ca,0x303a4b,0x61eab8,0xff626e,0x43cbff,p.form?.screen==='form'?0x49291f:0x38383d]
  return card({...p,i},false,null,paint)
 }

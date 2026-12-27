@@ -9,6 +9,7 @@ import {locale,translator} from './language.js';
 import {respond} from './commands.js';
 import {versus} from './inline.js';
 import {averageKills,avgKillLabel,avgKillText} from './player.js';
+import {achievements,awardText} from './achievements.js';
 const esc=v=>String(v??'—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const valid=s=>/^[-_a-z0-9]{1,32}$/i.test(s);
 const heading='🎮 <b>FACEIT Squad</b>   ·   CS2';
@@ -213,7 +214,7 @@ export async function menu(update,{api,store,load,games,homeExtras}){
  if(op==='form')return showForm({rawOp,target,options,games,load,lang,send,btn,home,t,esc});
  if(op==='maps')return showMaps({rawOp,target,options,games,load,lang,send,btn,home,t,esc});
  const extra=op==='details'||op==='badges';
- const base=await load(target,op!=='badges',options.short?options.limit:20);
+ const base=await load(target,true,options.short?options.limit:20);
  const p=styled(base,options);
  if(p.error){
   const retry=mine&&mine===target?btn(t('⚙️  Мой ник'),'settings'):btn(t('Другой ник'),save?'save':'find');
@@ -221,17 +222,16 @@ export async function menu(update,{api,store,load,games,homeExtras}){
  }
  const ru=lang==='ru';
  const details=btn(ru?'📊 Стиль игры':'📊 Play style','details:'+p.nick);
- const badges=btn(ru?'🏅 Достижения':'🏅 Badges','badges:'+p.nick);
+ const badges=btn(ru?'🏅 Достижения Squad':'🏅 Squad achievements','badges:'+p.nick);
  const info=p.career?describe(p.career,lang):null;
+ if(op==='badges'){
+  const stats=p.awards??achievements(await games(target,100).catch(()=>[]),p.career),awards=awardText(stats,lang);
+  const body=awards.cards.map(b=>b.title+' · '+b.display+' · '+b.status+'\n'+b.desc+' · '+b.goal).join('\n\n')+'\n\n'+(ru?'Клатчи · за всё время':'Clutches · lifetime')+'\n'+awards.clutches.map(c=>c.id+'  '+c.display+'  ('+c.detail+')').join('\n');
+  return send('🏅 '+esc(p.nick)+' · '+badges.text+'\n'+body,[[details,btn(t('👤  Профиль'),'view:'+p.nick)],[home()]],{},{players:[{...p,screen:'badges',awards:stats}],caption:''});
+ }
  if(extra){
-  const awards=op==='badges';
-  const heading=awards?badges.text:details.text;
-  const summary=!info?(ru?'Нет данных':'No data'):awards?
-   info.badges.map(b=>(b.earned?'✓ ':'')+b.label+' · '+b.desc+'   '+(b.n??'—')+' / '+b.goal).join('\n'):
-   info.style+'\n'+avgKillLabel(p)+'   '+avgKillText(p)+'\n'+info.metrics.map(r=>r.label+'   '+r.text).join('\n')+'\n'+(ru?'За раунд':'Per round')+'\n'+info.perRound.map(r=>r.label+'   '+r.text).join('\n');
-  return send('🎯 '+esc(p.nick)+' · '+heading+' · '+t('За всё время')+'\n'+summary,
-   [[awards?details:badges,btn(t('👤  Профиль'),'view:'+p.nick)],[home()]],{},
-   info?{players:[{...p,screen:op}],caption:''}:undefined);
+  const summary=!info?(ru?'Нет данных':'No data'):info.style+'\n'+avgKillLabel(p)+'   '+avgKillText(p)+'\n'+info.metrics.map(r=>r.label+'   '+r.text).join('\n')+'\n'+(ru?'За раунд':'Per round')+'\n'+info.perRound.map(r=>r.label+'   '+r.text).join('\n');
+  return send('🎯 '+esc(p.nick)+' · '+details.text+' · '+t('За всё время')+'\n'+summary,[[badges,btn(t('👤  Профиль'),'view:'+p.nick)],[home()]],{},info?{players:[{...p,screen:op}],caption:''}:undefined);
  }
  if(save)await setNick(store,id,p.nick);
  const own=save||p.nick.toLowerCase()===mine?.toLowerCase();
@@ -253,11 +253,11 @@ export async function menu(update,{api,store,load,games,homeExtras}){
   t('Последние игры   ')+(p.recent.map(v=>+v?'🟩':'🟥').join('')||'—')+(last?'\n'+last.line:'')+(save?t('\n\n✓ Ник сохранён'):'');
  const rows=[[btn(t('📊  Форма'),'form:'+p.nick),btn(t('🗺  Карты'),'maps:'+p.nick)],
   [btn(own||!mine?t('⚔️  Сравнить'):t('⚔️  Сравнить со мной'),own||!mine?'compare':'rival:'+p.nick,'primary')]];
- if(info)rows.splice(1,0,[details,badges]);
+ rows.splice(1,0,info?[details,badges]:[badges]);
  rows.push([home(),own?(btn(t('⚙️  Настройки'),'settings')):{text:'FACEIT ↗',url:'https://www.faceit.com/en/players/'+encodeURIComponent(p.nick)}]);
  if(!own){
   const favorite=options.favorites.some(n=>n.toLowerCase()===p.nick.toLowerCase());
   rows.push([btn(favorite?t('⭐  В избранном'):t('☆  В избранное'),favorite?'favorites':'addfav:'+p.nick)]);
  }else rows.push([btn(t('🎯  Цель по Elo'),'goal')]);
- return send(body+(info?'\n'+t('За всё время')+' · '+info.style+' · 🏅 '+info.main:''),rows,{},{players:[p],caption:save?t('  ✓ Ник сохранён').trim():''});
+ return send(body+(info?'\n'+t('За всё время')+' · '+info.style:''),rows,{},{players:[p],caption:save?t('  ✓ Ник сохранён').trim():''});
 }

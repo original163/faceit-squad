@@ -23,17 +23,6 @@ export function describe(c,lang){
  ].sort((a,b)=>b[1]-a[1]);
  const ready=c.rounds>=500&&[rate,snipe,blind].every(Number.isFinite);
  const style=!ready?tr('Мало данных','Limited data'):styles[0][1]>=1?styles[0][0]:tr('Смешанный','Mixed');
- const badges=[
-  [tr('Первая кровь','First blood'),tr('Победы в первых дуэлях','Opening duels won'),c.first,250],
-  [tr('Хладнокровие','Composure'),tr('Победы 1v1','1v1 wins'),c.soloWins,50],
-  [tr('Один против двух','Against the odds'),tr('Победы 1v2','1v2 wins'),c.pairWins,20],
-  [tr('Снайпер','Sharpshooter'),tr('Снайперские убийства','Sniper kills'),c.sniper,500],
-  [tr('Мастер флешек','Flash master'),tr('Успешные флешки','Successful flashes'),c.success,500],
-  [tr('На волне','On fire'),tr('Победы подряд','Win streak'),c.streak,8],
-  [tr('Ветеран','Veteran'),tr('Матчи','Matches'),c.matches,1000],
- ].map(([label,desc,n,goal])=>({label,desc,n,goal,earned:n!=null&&n>=goal}));
- const earned=badges.filter(b=>b.earned).sort((a,b)=>b.n/b.goal-a.n/a.goal);
- const main=earned[0]?.label??tr('Пока нет','None yet');
  const metrics=[
   [tr('Участие в первых дуэлях','Opening duels per round'),rate],
   [tr('Победы в первых дуэлях','Opening duels won'),duels,c.first,c.entry],
@@ -42,5 +31,5 @@ export function describe(c,lang){
   [tr('Успешные флешки','Flash success'),support,c.success,c.flashes]
  ].map(([label,v,n,d])=>({label,v,text:pct(v),count:n!=null&&d>0?n+' / '+d:''}));
  const perRound=[[tr('Ослеплено','Blinded'),blind],[tr('Урон гранат','Utility dmg'),damage],[tr('Снайп. убийства','Sniper kills'),snipe]].map(([label,v])=>({label,text:v?.toFixed(2)??'—'}));
- return {style,main,metrics,perRound,badges,earned:earned.length};
+ return {style,metrics,perRound};
 }
