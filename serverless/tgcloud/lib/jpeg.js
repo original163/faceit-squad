@@ -725,7 +725,7 @@ var JpegImage = (function jpegImage() {
             frame.componentsOrder = [];
 
             var pixelsInFrame = frame.scanLines * frame.samplesPerLine;
-            if (!pixelsInFrame || frame.precision!==8 || frame.scanLines>768 || frame.samplesPerLine>768) throw Error("dimensions");
+            if (!pixelsInFrame || frame.precision!==8 || frame.scanLines>(this.opts.maxDimension??768) || frame.samplesPerLine>(this.opts.maxDimension??768)) throw Error("dimensions");
             if (pixelsInFrame > maxResolutionInPixels) {
               var exceededAmount = Math.ceil((pixelsInFrame - maxResolutionInPixels) / 1e6);
               throw new Error(`maxResolutionInMP limit exceeded by ${exceededAmount}MP`);
@@ -1084,7 +1084,7 @@ var JpegImage = (function jpegImage() {
 export function decode(arr,options={}) {
   if(arr.length>262144||arr[0]!==255||arr[1]!==216) throw Error('jpeg')
   const decoder=new JpegImage()
-  decoder.opts={tolerantDecoding:false,maxResolutionInMP:options.map?1.0:0.27}
+  decoder.opts={tolerantDecoding:false,maxResolutionInMP:options.map?1.0:0.27,maxDimension:options.map?1280:768}
   JpegImage.resetMaxMemoryUsage((options.map?24:12)*1024*1024)
   decoder.parse(arr)
   const {width,height}=decoder
