@@ -27,7 +27,7 @@ function mapTotals(segments){
   const matches=num(segment.stats?.Matches),wins=num(segment.stats?.Wins);
   if(!Number.isInteger(matches)||matches<=0)continue;
   const v=segment.stats,c=career(v);
-  maps.push({image:segment.img_small||segment.img_regular,kd:num(v['Average K/D Ratio']),adr:num(v.ADR),hs:num(v['Average Headshots %']),
+  maps.push({image:segment.img_regular||segment.img_small,imageSmall:segment.img_small,kd:num(v['Average K/D Ratio']),adr:num(v.ADR),hs:num(v['Average Headshots %']),
    entry:c.entry,first:c.first,solo:c.solo,soloWins:c.soloWins,sniper:c.sniper,utility:num(v['Utility Damage per Round']),mvp:num(v.MVPs),kills:num(v.Kills),rounds:num(v.Rounds),
    map:String(segment.label).replace(/^de_/i,''),matches,
    wins:Number.isInteger(wins)&&wins>=0&&wins<=matches?wins:null});
