@@ -1,4 +1,4 @@
-# FACEIT Squad · v1.0.2
+# FACEIT Squad · v1.1.0
 
 Telegram-бот для игроков CS2: статистика FACEIT, сравнение игроков и рейтинги друзей. Работает на Telegram Serverless, без отдельного постоянно работающего сервера. Интерфейс на русском и английском языках.
 
@@ -21,17 +21,17 @@ Telegram-бот для игроков CS2: статистика FACEIT, срав
 
 ## Интерфейс
 
-Карточки сгенерированы текущей версией бота на вымышленных данных. Аватары демонстрационные; ни один реальный профиль или личный чат не использован.
+Карточки сгенерированы текущей версией бота на вымышленных данных. Inter с полужирными цифрами и маленьким номером версии рядом с логотипом улучшает читаемость. Аватары демонстрационные; ни один реальный профиль или личный чат не использован.
 
 <img src="docs/screenshots/v1/cover.jpg" alt="Обложка главного меню FACEIT Squad" width="720">
 
 | Профиль игрока | Сравнение игроков |
 | --- | --- |
-| <img src="docs/screenshots/v1.0.1/profile.png" alt="Профиль" width="340"> | <img src="docs/screenshots/v1.0.2/comparison.png" alt="Сравнение" width="340"> |
+| <img src="docs/screenshots/v1.1.0/profile.png" alt="Профиль" width="340"> | <img src="docs/screenshots/v1.1.0/comparison.png" alt="Сравнение" width="340"> |
 
 | Стиль игры | Форма | Статистика карт |
 | --- | --- | --- |
-| <img src="docs/screenshots/v1.0.2/style.png" alt="Стиль игры" width="235"> | <img src="docs/screenshots/v1.0.2/form.png" alt="Форма" width="235"> | <img src="docs/screenshots/v1.0.2/maps.png" alt="Карты" width="235"> |
+| <img src="docs/screenshots/v1.1.0/style.png" alt="Стиль игры" width="235"> | <img src="docs/screenshots/v1.1.0/form.png" alt="Форма" width="235"> | <img src="docs/screenshots/v1.1.0/maps.png" alt="Карты" width="235"> |
 
 ## Архитектура
 
@@ -71,4 +71,4 @@ npm test
 
 ## Лицензии используемых компонентов
 
-См. `serverless/licenses/`. Карточки используют исходный игровой арт проекта, открытые флаги и ограниченный JPEG-декодер.
+См. `serverless/licenses/`. Карточки используют исходный игровой арт проекта, открытые флаги, ограниченный JPEG-декодер и Inter (SIL OFL 1.1). Атлас глифов сгенерирован автономно; на Telegram Serverless не требуется скачивать шрифты или подключать растеризатор.

@@ -1,4 +1,5 @@
 import {sprite} from './art.js'
+import {interLayout,interPaint} from './original/inter.js'
 import {localDate,localLabel} from './locale.js'
 import {rank,progress} from './rank.js'
 // Indexed PNG. Each scanline starts with filter 0. Store DEFLATE blocks verbatim.
@@ -10,9 +11,9 @@ const crcTable=Array.from({length:256},(_,c)=>{
   for(let i=0;i<8;i++) c=c&1 ? 0xedb88320^(c>>>1) : c>>>1
   return c
 })
-function png(raw,portrait,colors=palette,backgrounds=[]) {
+function png(raw,portrait,colors=palette,backgrounds=[],runs=[]) {
   const H=raw.length/(W+1)
-  const rgb=portrait||backgrounds.length?deflateRGB(rgbFrame(raw,portrait,colors,backgrounds)):null
+  const rgb=portrait||backgrounds.length||runs.length?deflateRGB(rgbFrame(raw,portrait,colors,backgrounds,runs)):null
   const out=new Uint8Array((rgb??raw).length+1024)
   let pos=0
   function put(bytes){out.set(bytes,pos);pos+=bytes.length}
@@ -54,13 +55,18 @@ const russian={
 for(const [ch,g] of Object.entries(russian))russian[ch]=g.length===1?glyphs[chars.indexOf(g)]:g.match(/../g).map(x=>parseInt(x,16))
 export function card(p,isDemo=false,portrait=null,paint=null){
   const pixels=new Uint8Array((W+1)*(paint?.height??600))
+  const runs=[]
   function box(x,y,w,h,c){
     for(let i=y;i<y+h;i++){
       const k=i*(W+1)+x+1
       pixels.fill(c,k,k+w)
     }
   }
-  function text(value,x,y,size,c,width=W-x-20,literal=false){
+  function text(value,x,y,size,c,width=W-x-20,literal=false,center=false){
+    if(paint?.font==='inter'){
+      const original=String(value??'—');const raw=(!literal&&p.i===0&&value!==p.nick)?localLabel(original.toUpperCase()):original;
+      const weight=size>=3||c===2&&y<60?700:400;const run=interLayout(raw,x,y,size,c,width,center,weight);runs.push(run);return run.width;
+    }
     const raw=String(value??'-').toUpperCase()
     const str=(!literal&&p.i===0&&value!==p.nick?localLabel(raw):raw).slice(0,Math.floor(width/6))
     size=Math.min(size,Math.max(1,Math.floor(width/(6*str.length))))
@@ -73,11 +79,12 @@ export function card(p,isDemo=false,portrait=null,paint=null){
   }
   box(0,0,W,6,3)
   for(let i=0;i<3;i++) for(let y=0;y<18;y++) box(34+16*i-(y>>1),24+y,10,1,3)
-  text('FACEIT / SQUAD',94,26,2,2)
+  const brandWidth=text('FACEIT / SQUAD',94,26,2,2)
+  if(paint?.font==='inter'&&paint.version)text('v'+paint.version,94+brandWidth+10,27,1.45,4,95,true)
   text(isDemo?'CS2 / DEMO':paint?.period?'CS2 / '+paint.period:'CS2 / LIFE',440,26,2,isDemo?3:4)
   if(paint){
     paint(text,box)
-    return png(pixels,paint.faces?.length?paint.faces:null,paint.colors?paint.colors.concat(palette.slice(10)):palette,paint.backgrounds??[])
+    return png(pixels,paint.faces?.length?paint.faces:null,paint.colors?paint.colors.concat(palette.slice(10)):palette,paint.backgrounds??[],runs)
   }
   const view=p.view,info=view?.rank
   const goal=progress(p,'en'),r=rank(p)
@@ -178,7 +185,7 @@ function deflateRGB(raw){
   out.set(word((b<<16)|a),at)
   return out.slice(0,at+4)
 }
-function rgbFrame(pixels,portrait,colors=palette,backgrounds=[]){
+function rgbFrame(pixels,portrait,colors=palette,backgrounds=[],runs=[]){
   const H=pixels.length/(W+1)
   const raw=new Uint8Array((1+3*W)*H)
   for(let y=0;y<H;y++){
@@ -202,7 +209,7 @@ function rgbFrame(pixels,portrait,colors=palette,backgrounds=[]){
       }
     }
   }
-  return raw
+  return interPaint(raw,W,H,runs,colors)
 }
 
 export function emblem(box,x,y,c){

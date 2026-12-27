@@ -1,4 +1,5 @@
 import {card} from '../card.js'
+import {version} from './version.js'
 import {hero} from './hero.js'
 import {highQualityHero} from './hero-hi.js'
 import {mapArt} from './map-art.js'
@@ -19,7 +20,7 @@ export async function render(visual,lang,tr){
  const paint=(rawText,rawBox)=>{
   const text=rawText,box=rawBox
   const t=(ru,en)=>i?en:ru
-  const label=(v,x,y,w,scale=3,c=2)=>{const s=String(textValue(v));const size=Math.min(scale,Math.max(1,Math.floor(w/(6*s.length))));text(s,x+Math.max(0,Math.floor((w-6*size*s.length)/2)),y,size,c,w,true)}
+  const label=(v,x,y,w,scale=3,c=2)=>text(textValue(v),x,y,scale,c,w,true,true)
   const frame=(j,x,y,size,c)=>{
    for(let j=-4;j<size+4;j++){const d=Math.floor(Math.sqrt(Math.max(0,(size/2+4)**2-(j-size/2)**2)));box(x+size/2-d,y+j,2*d,1,c)}
    for(let j=0;j<size;j++){const d=Math.floor(Math.sqrt(Math.max(0,(size/2)**2-(j-size/2)**2)));box(x+size/2-d,y+j,2*d,1,0)}
@@ -35,16 +36,18 @@ export async function render(visual,lang,tr){
    frame(0,70,80,128,3);frame(1,442,80,128,8)
    label('VS',260,123,120,7,2);flag(box,players[0].country,48,272);flag(box,players[1].country,568,272)
    label(players[0].nick,24,228,275,4,2);label(players[1].nick,341,228,275,4,2)
-   label('LVL '+textValue(players[0].level),24,270,275,3,3);label('LVL '+textValue(players[1].level),341,270,275,3,8)
+   label('LVL '+textValue(players[0].level),24,270,275,3,2);label('LVL '+textValue(players[1].level),341,270,275,3,2)
    const avg=compareAVG(players[0],players[1]);
    const rows=[['ELO','elo',0],[avg.label,'avgKills',1],['K/D','kd',2],['ADR','adr',1],[t('ВИНРЕЙТ','WIN RATE'),'wr',0],['HS %','hs',0],[t('МАТЧИ','MATCHES'),'matches',0]]
    rows.forEach(([s,k,d],j)=>{
     const y=320+j*62
     box(20,y,600,56,j%2?1:5)
     const a=players[0][k],b=players[1][k],both=k==='avgKills'?avg.comparable:Number.isFinite(a)&&Number.isFinite(b)
-    label(k==='avgKills'?avg.left:value(a,d),26,y+16,210,4,both&&a>b?3:2)
+    if(both&&a>b)box(20,y,4,56,3)
+    if(both&&b>a)box(616,y,4,56,8)
+    label(k==='avgKills'?avg.left:value(a,d),26,y+16,210,4,2)
     label(s,236,y+20,168,2,4)
-    label(k==='avgKills'?avg.right:value(b,d),404,y+16,210,4,both&&b>a?8:2)
+    label(k==='avgKills'?avg.right:value(b,d),404,y+16,210,4,2)
    })
    return
   }
@@ -121,6 +124,8 @@ export async function render(visual,lang,tr){
   text(last?.line??t('ПОСЛЕДНИЕ ИГРЫ','RECENT MATCHES'),32,634,2,4,570,true)
   p.recent?.slice(0,5).forEach((v,j)=>{box(325+j*56,668,49,42,+v?6:7);label(+v?'W':'L',325+j*56,680,49,3,0)})
  }
+ paint.font='inter'
+ paint.version=version
  paint.height=players.length?760:300
  paint.period=players.length===2?'VS':players.length?'LIFE':'HOME'
  paint.faces=[]

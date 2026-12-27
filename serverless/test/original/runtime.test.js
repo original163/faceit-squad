@@ -301,12 +301,13 @@ test('play style progress bars represent actual percentages, missing and per-rou
  const card=Buffer.from(await render({players:[{...p,screen:'details',career:{rounds:1000,entry:250,first:125,sniper:180,blind:1000,solo:0,soloWins:0,pair:10,pairWins:4,flashes:10,success:10}}]},'ru',tr))
  const idat=[];for(let i=8;i<card.length;){const n=card.readUInt32BE(i);if(card.toString('ascii',i+4,i+8)==='IDAT')idat.push(card.subarray(i+8,i+8+n));i+=12+n}
  const pixels=inflateSync(Buffer.concat(idat))
- const sample=(x,y)=>pixels[y*641+x+1]
+ assert.equal(card[25],2)
+ const sample=(x,y)=>{const k=y*1921+1+3*x;return pixels[k]*65536+pixels[k+1]*256+pixels[k+2]}
  // 25% of 568 pixels, 50%, no data, and 100%.
- assert.equal(sample(34,370),3);assert.equal(sample(175,370),3);assert.equal(sample(176,370),5)
- assert.equal(sample(317,415),3);assert.equal(sample(318,415),5)
- assert.equal(sample(34,460),5);assert.equal(sample(601,550),3)
- assert.notEqual(sample(34,595),3)
+ assert.equal(sample(34,370),0xff6726);assert.equal(sample(175,370),0xff6726);assert.equal(sample(176,370),0x303a4b)
+ assert.equal(sample(317,415),0xff6726);assert.equal(sample(318,415),0x303a4b)
+ assert.equal(sample(34,460),0x303a4b);assert.equal(sample(601,550),0xff6726)
+ assert.notEqual(sample(34,595),0xff6726)
 })
 
 test('comparison uses full resolution non-pixelated original hero background',async()=>{
