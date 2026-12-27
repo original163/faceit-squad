@@ -71,7 +71,7 @@ test('private screen uses AVG from its selected period and text fallback has sam
  assert.equal(requests.length,3)
  const good=Buffer.from(await render(result.visual,'ru',tr))
  const absent=Buffer.from(await render({players:[{...result.visual.players[0],avgKills:null}]},'ru',tr))
- assert.equal(good.readUInt32BE(16),640);assert.equal(good.readUInt32BE(20),760)
+ assert.equal(good.readUInt32BE(16),640);assert.equal(good.readUInt32BE(20),700)
  assert.notDeepEqual(good,absent)
 })
 

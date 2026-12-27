@@ -121,12 +121,13 @@ export async function render(visual,lang,tr){
   rows.forEach((row,i)=>{const w=Math.floor(588/row.length),y=427+i*91;row.forEach(([s,v],j)=>{const x=26+j*w;label(s,x,y,w-6,2,4);label(v,x,y+29,w-6,5,2)})})
   divider(614)
   const last=lastMatch(p.lastMatchAt,lang,Date.now(),p.zone)
-  text(last?.line??t('ПОСЛЕДНИЕ ИГРЫ','RECENT MATCHES'),32,634,2,4,570,true)
-  p.recent?.slice(0,5).forEach((v,j)=>{box(325+j*56,668,49,42,+v?6:7);label(+v?'W':'L',325+j*56,680,49,3,0)})
+  if(last){text(last.title,32,628,2,4,280,true);text(last.value,32,650,2.5,2,280,true)}
+  else text(t('Последние игры','Recent matches'),32,644,2.5,4,280,true)
+  p.recent?.slice(0,5).forEach((v,j)=>{box(325+j*56,636,49,42,+v?6:7);label(+v?'W':'L',325+j*56,648,49,3,0)})
  }
  paint.font='inter'
  paint.version=version
- paint.height=players.length?760:300
+ paint.height=!players.length?300:players.length===1&&!p.mapView&&!p.form&&!p.screen?700:760
  paint.period=players.length===2?'VS':players.length?'LIFE':'HOME'
  paint.faces=[]
  paint.backgrounds=[]

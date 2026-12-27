@@ -1,4 +1,4 @@
-# FACEIT Squad · v1.1.0
+# FACEIT Squad · v1.1.1
 
 Telegram-бот для игроков CS2: статистика FACEIT, сравнение игроков и рейтинги друзей. Работает на Telegram Serverless, без отдельного постоянно работающего сервера. Интерфейс на русском и английском языках.
 
@@ -27,11 +27,11 @@ Telegram-бот для игроков CS2: статистика FACEIT, срав
 
 | Профиль игрока | Сравнение игроков |
 | --- | --- |
-| <img src="docs/screenshots/v1.1.0/profile.png" alt="Профиль" width="340"> | <img src="docs/screenshots/v1.1.0/comparison.png" alt="Сравнение" width="340"> |
+| <img src="docs/screenshots/v1.1.1/profile.png" alt="Профиль" width="340"> | <img src="docs/screenshots/v1.1.1/comparison.png" alt="Сравнение" width="340"> |
 
 | Стиль игры | Форма | Статистика карт |
 | --- | --- | --- |
-| <img src="docs/screenshots/v1.1.0/style.png" alt="Стиль игры" width="235"> | <img src="docs/screenshots/v1.1.0/form.png" alt="Форма" width="235"> | <img src="docs/screenshots/v1.1.0/maps.png" alt="Карты" width="235"> |
+| <img src="docs/screenshots/v1.1.1/style.png" alt="Стиль игры" width="235"> | <img src="docs/screenshots/v1.1.1/form.png" alt="Форма" width="235"> | <img src="docs/screenshots/v1.1.1/maps.png" alt="Карты" width="235"> |
 
 ## Архитектура
 
