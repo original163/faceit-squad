@@ -34,9 +34,9 @@ Telegram-бот для игроков CS2: статистика FACEIT, срав
 | --- | --- | --- |
 | <img src="docs/screenshots/v1.2.0/style.png" alt="Стиль игры" width="235"> | <img src="docs/screenshots/v1.2.0/form.png" alt="Форма" width="235"> | <img src="docs/screenshots/v1.2.0/maps.png" alt="Карты" width="235"> |
 
-| Достижения Squad |
-| --- |
-| <img src="docs/screenshots/v1.2.0/achievements.png" alt="Динамические достижения" width="340"> |
+| Достижения Squad | Детали карты |
+| --- | --- |
+| <img src="docs/screenshots/v1.2.0/achievements.png" alt="Динамические достижения" width="340"> | <img src="docs/screenshots/v1.2.0/map-detail.png" alt="Детали карты" width="340"> |
 
 ## Архитектура
 

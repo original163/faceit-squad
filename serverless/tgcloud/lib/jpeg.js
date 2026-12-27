@@ -1081,11 +1081,11 @@ var JpegImage = (function jpegImage() {
   return constructor;
 })();
 
-export function decode(arr) {
+export function decode(arr,options={}) {
   if(arr.length>262144||arr[0]!==255||arr[1]!==216) throw Error('jpeg')
   const decoder=new JpegImage()
-  decoder.opts={tolerantDecoding:false,maxResolutionInMP:0.27}
-  JpegImage.resetMaxMemoryUsage(12*1024*1024)
+  decoder.opts={tolerantDecoding:false,maxResolutionInMP:options.map?1.0:0.27}
+  JpegImage.resetMaxMemoryUsage((options.map?24:12)*1024*1024)
   decoder.parse(arr)
   const {width,height}=decoder
   const image={width,height,data:new Uint8Array(width*height*4)}

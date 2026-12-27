@@ -273,7 +273,7 @@ test('real map artwork is fetched only once, cached, and rendered behind the sta
  api.http=async(input)=>{assert.equal(input,url);requests++;return {ok:true,url,headers:{get:k=>k==='content-type'?'image/jpeg':k==='content-length'?String(buf.length):k==='cache-control'?'max-age=86400':null},body:(async function*(){yield buf})()}}
  const row={title:'Mirage',map:'mirage',image:url,matches:20,wins:11,kd:'1.2',adr:'80',hs:'42%',wr:'55%',rate:55}
  const a=await mapArt(row,tr),b=await mapArt(row,tr)
- assert.ok(a.rgb.length===224*56*3)
+ assert.ok(a.rgb.length===352*96*3)
  assert.deepEqual(a,b);assert.equal(requests,1)
  const png=Buffer.from(await render({players:[{nick:'Alpha',mapView:{rows:[row],selected:0,total:1,count:20,extra:[]}}]},'ru',tr))
  assert.equal(png[25],2)
@@ -384,3 +384,11 @@ test('group leaderboard keyboard stays shared; each personal panel offers only t
  assert.equal(await storage.get('screen:7'),undefined)
  assert.equal(JSON.parse(await storage.get('shared:-10')).msg,state.msg)
 })
+
+test('map regular image is preferred, thumb keeps true aspect and caches safely with small fallback',async()=>{
+ const {mapArt}=await import('../../tgcloud/lib/original/map-art.js'),{readFileSync}=await import('node:fs');const buf=readFileSync(new URL('./fixtures/map-example.jpg',import.meta.url));let urls=[];const large='https://assets.faceit-cdn.net/maps/large.jpg',small='https://assets.faceit-cdn.net/maps/small.jpg';api.http=async url=>{urls.push(url);return url===large?{ok:false}:{ok:true,url,headers:{get:k=>k==='content-type'?'image/jpeg':k==='cache-control'?'max-age=86400':null},body:(async function*(){yield buf})()}};const row={map:'Mirage',image:large,imageSmall:small};const a=await mapArt(row,tr,'thumb'),b=await mapArt(row,tr,'thumb');assert.equal(a.w,160);assert.equal(a.h,96);assert.deepEqual(a,b);assert.deepEqual(urls,[large,small]);
+});
+
+test('larger regular JPEG decodes for maps only, detail is cached intact across chunks',async()=>{
+ const {mapArt}=await import('../../tgcloud/lib/original/map-art.js'),{decode}=await import('../../tgcloud/lib/jpeg.js'),{readFileSync}=await import('node:fs');const buf=readFileSync(new URL('./fixtures/map-regular-demo.jpg',import.meta.url));assert.throws(()=>decode(buf));assert.equal(decode(buf,{map:true}).width,800);let count=0;const url='https://assets.faceit-cdn.net/maps/real-size.jpg';api.http=async x=>{assert.equal(x,url);count++;return {ok:true,url,headers:{get:k=>k==='content-type'?'image/jpeg':k==='cache-control'?'max-age=86400':null},body:(async function*(){yield buf})()}};const row={map:'Ancient',image:url,imageSmall:'https://assets.faceit-cdn.net/maps/small.jpg'};const a=await mapArt(row,tr),b=await mapArt(row,tr);assert.equal(a.w,352);assert.equal(a.h,96);assert.deepEqual(a,b);assert.equal(count,1);assert.ok([...values.values()].filter(x=>typeof x==='string').every(x=>x.length<=62000));
+});

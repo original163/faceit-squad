@@ -30,7 +30,7 @@ export function mapRows(list,segments){
   const title=id==='dust2'?'Dust II':r.map.replace(/^de_/i,'').replace(/^./,v=>v.toUpperCase()).slice(0,24);
   const rate=Number.isFinite(r.wins)?100*r.wins/r.matches:null;
   const avgKills=list?r.avgKills:Number.isSafeInteger(r.kills)&&r.kills>=0&&Number.isSafeInteger(r.matches)&&r.matches>0?r.kills/r.matches:null;
-  return {title,map:r.map,id:token(r.map),image:base?.image,base,matches:r.matches,wins:r.wins,rate,wr:pct(rate),
+  return {title,map:r.map,id:token(r.map),image:base?.image,imageSmall:base?.imageSmall,base,matches:r.matches,wins:r.wins,rate,wr:pct(rate),
    avg:avgKillText({avgKills}),kd:format(r.kd,2),adr:format(r.adr,1),hs:pct(r.hs)};
  });
 }

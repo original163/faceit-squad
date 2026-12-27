@@ -17,7 +17,7 @@ const textValue=v=>v??'-'
 export async function render(visual,lang,tr){
  const players=visual?.players??[],p=players[0]??{nick:'FACEIT SQUAD'},i=lang==='ru'?0:1
  const portraits=await Promise.all(players.map(v=>avatar(v,tr)))
- const images=p.mapView?await Promise.all(p.mapView.rows.slice(0,5).map(v=>mapArt(v,tr))):[]
+ const images=p.mapView?await Promise.all(p.mapView.rows.slice(0,5).map(v=>mapArt(v,tr,p.mapView.selected>=0?'detail':'thumb'))):[]
  const paint=(rawText,rawBox)=>{
   const text=rawText,box=rawBox
   const t=(ru,en)=>i?en:ru
@@ -53,7 +53,7 @@ export async function render(visual,lang,tr){
    return
   }
   if(p.mapView){mapsDashboard(p,t,box,text,label,images,paint.backgrounds);return}
-  if(p.screen==='badges'){badgeDashboard(p,lang,t,box,text,label);return}
+  if(p.screen==='badges'){badgeDashboard(p,lang,t,box,text,label,paint.backgrounds);return}
   if(p.form){
    const f=p.form
    if(f.screen==='form'){formDashboard(p,t,box,text,label);return}
