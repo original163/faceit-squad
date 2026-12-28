@@ -3,14 +3,14 @@ import {card,versus} from './inline.js';
 
 export function groupCommands(ru){
  return [
-  {command:'menu',description:ru?'🎮 Общее меню':'🎮 Shared menu'},
-  {command:'myprofile',description:ru?'👤 Мой профиль':'👤 My profile'},
-  {command:'form',description:ru?'📈 Моя форма · 20/50/100':'📈 My form · 20/50/100'},
-  {command:'maps',description:ru?'🗺 Мои карты':'🗺 My maps'},
-  {command:'achievements',description:ru?'🏅 Мои достижения':'🏅 My achievements'},
-  {command:'compare',description:ru?'⚔️ Сравнить · выбор или ответ другу':'⚔️ Compare · choose or reply'},
-  {command:'rating',description:ru?'🏆 Рейтинг чата':'🏆 Group leaderboard'},
-  {command:'profile',description:ru?'👤 Показать профиль · ответ другу':'👤 Show profile · reply to friend'}
+  {command:'menu',description:ru?'Общее меню':'Shared menu'},
+  {command:'myprofile',description:ru?'Мой профиль':'My profile'},
+  {command:'form',description:ru?'Моя форма · 20/50/100':'My form · 20/50/100'},
+  {command:'maps',description:ru?'Мои карты':'My maps'},
+  {command:'achievements',description:ru?'Мои достижения':'My achievements'},
+  {command:'rating',description:ru?'Рейтинг чата':'Group leaderboard'},
+  {command:'profile',description:ru?'Профиль друга · ответ на сообщение':'Friend profile · reply'},
+  {command:'compare',description:ru?'Сравнить · выбрать или ответить другу':'Compare · pick or reply'}
  ];
 }
 
