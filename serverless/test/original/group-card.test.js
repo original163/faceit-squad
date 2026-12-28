@@ -53,7 +53,7 @@ test('old shared photo upgraded in place, weekly post untouched, stale cards ine
  const old={photo:[{}],...markup('mine','top')};
  const out=await act('d:0:mine',1,old);
  assert.equal(out.method,'editMessageCaption');
- assert.ok(out.reply_markup.inline_keyboard.flat().some(b=>b.url?.endsWith('go_maps')));
+ assert.ok(out.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='d:0:gmaps'));
  const result=await act('d:0:top',2,{message_id:110,...markup('top')});
  assert.equal(result.message_id,100);
  assert.match(result.caption,/Список пока пуст/);

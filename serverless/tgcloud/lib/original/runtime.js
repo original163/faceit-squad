@@ -1,8 +1,10 @@
 import {api,kv} from 'sdk'
 import {trace} from '../trace.js'
-import {menu} from './menu.js'
+import {menu,groupMenuRequest} from './menu.js'
 import {replyRequest,publishReply} from './reply-cards.js'
-import {membershipRequest,memberAction} from './chat-menu.js'
+import {groupInteractive,groupInteractiveRequest} from './group-interactive.js'
+import {membershipRequest,memberAction,chatMenu} from './chat-menu.js'
+import {releaseCallback} from './release-announcement.js'
 import {storage,locked} from './store.js'
 import {source} from './data.js'
 import {transport} from './transport.js'
@@ -11,11 +13,33 @@ import {feedbackInbox} from './feedback.js'
 import {ownerBind} from './owner-bind.js'
 import {classify,record,isOwner,ownerReport} from './analytics.js'
 const feedback=feedbackInbox()
+const ownCardOp=/^(?:mine|badges|(?:form|trend|log)[b-d]?\d{0,2}|(?:allmaps|maps[a-e]?)\d{0,2}|arena[a-e][a-z]{7})$/
+// Ignore irrelevant group updates before identity checks, diagnostics or locks.
+// Personal card actions write only caller-owned draft keys; they never edit the
+// shared menu or roster. Reply-based friend consent and ranking controls stay
+// serialized under the existing chat lock.
+function groupScope(m,cb){
+ if(cb){
+  const data=cb.data||''
+  if(/^d:0:g(?:mine|form|maps|badges)$/.test(data))return 'user'
+  const own=data.match(/^g:(\d+):([a-z]+\d{0,2})$/)
+  if(own&&ownCardOp.test(own[2]))return 'user'
+  return /^(?:d:|g:|a:|r:|story_|give:)/.test(data)?'chat':null
+ }
+ const request=groupInteractiveRequest(m)
+ if(request)return !request.friend&&ownCardOp.test(request.op)?'user':'chat'
+ if(replyRequest(m))return 'chat'
+ if(groupMenuRequest(m)||m.new_chat_members?.some(x=>x.username==='FaceitOriginalBot')||
+  (!m.forward_origin&&!m.via_bot&&/^\/(?:start|help)(?:@FaceitOriginalBot)?(?: squad)?$/i.test(m.text?.trim()||'')))return 'chat'
+ return null
+}
 export async function originalEnabled(){return (await kv.get('original:mode',{consistent:true}))===true}
 export async function runOriginal(update,overrides={}){
  const m=update.callback_query?.message??update.message??update.channel_post
  const user=update.callback_query?.from??m?.from??m?.sender_chat??m?.chat
  if(!m?.chat||!user)return
+ const group=['group','supergroup'].includes(m.chat.type),scope=group?groupScope(m,update.callback_query):'chat'
+ if(!scope)return
  // Separate Lab identity guard. Never run this controller in production.
  if((await api.getMe()).username?.toLowerCase()!=='faceitoriginalbot')throw Error('Original only')
  if(update.channel_post&&!replyRequest(m))return
@@ -34,7 +58,19 @@ export async function runOriginal(update,overrides={}){
   if(!done)await raw('answerCallbackQuery',{callback_query_id:cb.id,text:lang==='ru'?'Повтори через секунду.':'Please try again shortly.'})
   return done
  }
+ let deferredEvent
  const job=async()=>{
+  if(group){
+   if(await releaseCallback({m,cb:update.callback_query,store,api:send,kv,openMenu:()=>chatMenu({m:{...m,text:'release announcement'},requested:true,lang:locale(user),id:user.id,api:send,store,load:data.load})}))return true
+   try{
+    const event=await groupInteractive({m,cb:update.callback_query,store,load:data.load,games:data.games,api:send})
+    if(event){if(typeof event==='string')deferredEvent=event;return event}
+   }catch(e){
+    if(e?.message!=='limit')throw e
+    await send('sendMessage',{chat_id:m.chat.id,message_thread_id:m.is_topic_message?m.message_thread_id:undefined,disable_notification:true,text:locale(user)==='ru'?'Лимит FACEIT API. Попробуйте позже.':'FACEIT API rate limit. Please try again later.'})
+    return true
+   }
+  }
   const request=!update.callback_query&&replyRequest(m)
   if(request){const event=await publishReply(m,request,{load:data.load,api:send});if(event)try{await record(update,event,'reply')}catch{};return event}
   // Non-reply channel posts do not produce service messages.
@@ -68,9 +104,10 @@ export async function runOriginal(update,overrides={}){
    }else throw e
   }
  }
- if(overrides.unlocked)return job()
+ if(overrides.unlocked){const done=await job();if(deferredEvent)try{await record(update,deferredEvent,'direct')}catch{};return done}
  await tr.begin?.()
- try{const done=await locked(m.chat.id,user.id,job)
- if(!done&&update.callback_query)await api.answerCallbackQuery({callback_query_id:update.callback_query.id,text:locale(user)==='ru'?'Повтори через секунду.':'Please try again shortly.'})
+ try{const done=await locked(m.chat.id,user.id,job,{userOnly:scope==='user'})
+ if(done&&deferredEvent)try{await record(update,deferredEvent,'direct')}catch{}
+ if(!done&&update.callback_query)await api.answerCallbackQuery({callback_query_id:update.callback_query.id,text:locale(user)==='ru'?'Предыдущий запрос ещё обрабатывается.':'Previous request is still processing.'})
  return done}catch(e){tr.error('processing failed',e);throw Error('processing failed')}finally{await tr.end?.()}
 }
