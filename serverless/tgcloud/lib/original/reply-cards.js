@@ -3,20 +3,25 @@ import {card,versus} from './inline.js';
 
 export function groupCommands(ru){
  return [
-  {command:'menu',description:ru?'🎮 Открыть FaceitOriginalBot':'🎮 Open FaceitOriginalBot'},
-  {command:'profile',description:ru?'👤 Профиль FACEIT · ответ на один ник':'👤 FACEIT profile · reply to one nickname'},
-  {command:'compare',description:ru?'⚔️ Сравнить · ответ на два ника':'⚔️ Compare · reply to two nicknames'}
+  {command:'menu',description:ru?'🎮 Общее меню':'🎮 Shared menu'},
+  {command:'myprofile',description:ru?'👤 Мой профиль':'👤 My profile'},
+  {command:'form',description:ru?'📈 Моя форма · 20/50/100':'📈 My form · 20/50/100'},
+  {command:'maps',description:ru?'🗺 Мои карты':'🗺 My maps'},
+  {command:'achievements',description:ru?'🏅 Мои достижения':'🏅 My achievements'},
+  {command:'compare',description:ru?'⚔️ Сравнить · выбор или ответ другу':'⚔️ Compare · choose or reply'},
+  {command:'rating',description:ru?'🏆 Рейтинг чата':'🏆 Group leaderboard'},
+  {command:'profile',description:ru?'👤 Показать профиль · ответ другу':'👤 Show profile · reply to friend'}
  ];
 }
 
 export function replyRequest(m){
  if(!['group','supergroup','channel'].includes(m?.chat?.type)||m.is_automatic_forward||m.forward_origin||m.via_bot)return;
  if(m.from?.is_bot&&!m.sender_chat)return;
- const match=m.text?.trim().match(/^\/(profile|compare|профиль(?:[ \t]+(?:фейсит|faceit))?|сравнить)(?:@FaceitOriginalBot)?$/i);
+ const match=m.text?.trim().match(/^\/(profile|compare|profile_nick|compare_nicks|профиль(?:[ \t]+(?:фейсит|faceit))?|сравнить)(?:@FaceitOriginalBot)?$/i);
  if(!match)return;
  const source=m.reply_to_message;
  if(!source?.message_id||source.chat?.id!==m.chat.id)return;
- const compare=/^(compare|сравнить)$/i.test(match[1]);
+ const compare=/^(compare|compare_nicks|сравнить)$/i.test(match[1]);
  const names=(source.text??source.caption??'').trim().split(/\s+/);
  const valid=names.length===(compare?2:1)&&names.every(n=>/^[-_a-z0-9]{1,32}$/i.test(n))&&
   (!compare||names[0].toLowerCase()!==names[1].toLowerCase());
@@ -51,9 +56,9 @@ export async function publishReply(m,request,{load,api}){
   if(button.url==='https://t.me/FaceitOriginalBot?start=card')button.url='https://t.me/FaceitOriginalBot?start=reply';
  }
  const data={...base,text,entities,reply_markup:item.reply_markup};
- await api('sendMessage',data,{players,publicReply:true});
+ const sent=await api('sendMessage',data,{players,publicReply:true});
  // The result replies directly to the original, so the command can go away.
- if(m.message_id>0&&m.message_id!==source){
+ if(sent?.photo?.length&&Number.isSafeInteger(sent.message_id)&&sent.message_id>0&&m.message_id>0&&m.message_id!==source){
   try{await api('deleteMessage',{chat_id:m.chat.id,message_id:m.message_id})}
   catch{/* trackTelegram records deletion failures separately. */}
  }

@@ -47,7 +47,7 @@ test('original start, saved nickname, navigation and one menu photo through Serv
 test('one shared chat menu, join requires saved nick, leave and channel replies preserve source',async()=>{
  await runOriginal(groupMessage('/menu'),ctx())
  const msg=calls.find(c=>c.method==='sendMessage')
- assert.ok(msg.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='d:0:top'))
+ assert.ok(msg.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='d:0:gtop'))
  await runOriginal(tap(group,101,'d:0:join'),ctx())
  assert.equal(screen().show_alert,true)
  await storage.set('player:7','Alpha')
@@ -140,7 +140,8 @@ test('actual Telegram entry points use Original only with local migration switch
  const id=calls.filter(x=>x.method==='sendMessage').at(-1).message_id
  // The send mock does not expose the generated id in its call, so read the persisted shared screen.
  const shared=JSON.parse(await storage.get('shared:-10'))
- await callback(tap(c,id??shared.msg,'d:0:top').callback_query)
+ await storage.set('player:7','Alpha')
+ await callback(tap(c,id??shared.msg,'d:0:gtop').callback_query)
  assert.match(screen().text,/Топ чата/)
  calls.length=0
  await channel({chat:{id:-22,type:'channel'},message_id:4,text:'Ordinary channel post'})
@@ -392,3 +393,173 @@ test('map regular image is preferred, thumb keeps true aspect and caches safely 
 test('larger regular JPEG decodes for maps only, detail is cached intact across chunks',async()=>{
  const {mapArt}=await import('../../tgcloud/lib/original/map-art.js'),{decode}=await import('../../tgcloud/lib/jpeg.js'),{readFileSync}=await import('node:fs');const buf=readFileSync(new URL('./fixtures/map-regular-demo.jpg',import.meta.url));assert.throws(()=>decode(buf));assert.equal(decode(buf,{map:true}).width,800);let count=0;const url='https://assets.faceit-cdn.net/maps/real-size.jpg';api.http=async x=>{assert.equal(x,url);count++;return {ok:true,url,headers:{get:k=>k==='content-type'?'image/jpeg':k==='cache-control'?'max-age=86400':null},body:(async function*(){yield buf})()}};const row={map:'Ancient',image:url,imageSmall:'https://assets.faceit-cdn.net/maps/small.jpg'};const a=await mapArt(row,tr),b=await mapArt(row,tr);assert.equal(a.w,352);assert.equal(a.h,96);assert.deepEqual(a,b);assert.equal(count,1);assert.ok([...values.values()].filter(x=>typeof x==='string').every(x=>x.length<=62000));
 });
+
+test('group shared menu exposes all six Russian controls, missing nick never calls FACEIT',async()=>{
+ await runOriginal(groupMessage('/menu'),ctx())
+ const state=JSON.parse(await storage.get('shared:-10'))
+ const menu=calls.find(x=>x.method==='sendMessage')
+ const keys=menu.reply_markup.inline_keyboard.flat().map(b=>b.callback_data)
+ for(const op of ['gmine','gform','gmaps','gbadges','gcompare','gtop'])assert.ok(keys.includes('d:0:'+op))
+ const source={load:()=>assert.fail('missing nick lookup'),games:()=>assert.fail('missing nick history')}
+ for(const op of ['gmine','gform','gmaps','gbadges','gcompare','gtop']){
+  calls.length=0;await runOriginal(tap(group,state.msg,'d:0:'+op),{...ctx(),source})
+  assert.equal(calls.length,1);assert.match(calls[0].text,/Сначала введите свой ник/);assert.equal(calls[0].show_alert,true)
+ }
+ calls.length=0
+ await runOriginal(groupMessage('Мой профиль',52),{...ctx(),source})
+ assert.equal(calls.length,1);assert.equal(calls[0].method,'sendMessage');assert.match(calls[0].text,/Сначала введите свой ник/)
+ assert.match(calls[0].reply_markup.inline_keyboard[0][0].url,/go_profile/)
+})
+
+test('personal cards publish directly in group, only caller controls card and commands are deleted after photo',async()=>{
+ await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ await storage.set('goal:7',JSON.stringify({nick:'Alpha',elo:9999}))
+ await storage.set('prefs:7',JSON.stringify({theme:'neon',favorites:['SecretFavorite']}))
+ await runOriginal(groupMessage('/menu',10),ctx())
+ const shared=JSON.parse(await storage.get('shared:-10'))
+ calls.length=0
+ await runOriginal(tap(group,shared.msg,'d:0:gmine',7),ctx())
+ const first=calls.find(x=>x.method==='sendPhoto')
+ assert.equal(first.chat_id,-10);assert.ok(first.photo.bytes);assert.ok(!calls.some(x=>x.method==='editMessageMedia'||x.method==='deleteMessage'))
+ const stateKey=[...values.keys()].find(k=>k.startsWith('original:state:draft:group:-10:7:'))
+ const mid=Number(stateKey.split(':').at(-1))
+ const form=first.reply_markup.inline_keyboard.flat().find(b=>b.callback_data==='g:7:form')
+ assert.ok(form)
+ calls.length=0
+ await runOriginal(tap(group,mid,form.callback_data,8),ctx());assert.equal(calls.length,1);assert.equal(calls[0].show_alert,true)
+ calls.length=0
+ await runOriginal(tap(group,mid,form.callback_data,7),ctx())
+ const edited=calls.find(x=>x.method==='editMessageMedia')
+ assert.equal(edited.message_id,mid);assert.deepEqual(edited.reply_markup.inline_keyboard[0].map(b=>b.text),['✓ 20','50','100'])
+ calls.length=0
+ await runOriginal(tap(group,shared.msg,'d:0:gmine',8),ctx())
+ assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ assert.ok(!calls.some(x=>x.method==='editMessageMedia'||x.method==='deleteMessage'))
+ assert.equal(JSON.parse(await storage.get('shared:-10')).msg,shared.msg)
+ calls.length=0
+ const msg=groupMessage('Мои достижения',77);msg.message.is_topic_message=true;msg.message.message_thread_id=12
+ await runOriginal(msg,ctx())
+ const photoIndex=calls.findIndex(x=>x.method==='sendPhoto'),del=calls.findIndex(x=>x.method==='deleteMessage')
+ assert.ok(photoIndex>=0&&del>photoIndex);assert.equal(calls[photoIndex].message_thread_id,12);assert.equal(calls[del].message_id,77)
+ calls.length=0
+ await runOriginal(groupMessage('/maps',78),ctx());assert.ok(calls.some(x=>x.method==='sendPhoto'));assert.equal(calls.find(x=>x.method==='deleteMessage').message_id,78)
+ assert.deepEqual(JSON.parse(await storage.get('goal:7')),{nick:'Alpha',elo:9999})
+ assert.deepEqual(JSON.parse(await storage.get('prefs:7')),{theme:'neon',favorites:['SecretFavorite']})
+})
+
+test('reply to friend resolves trusted Telegram ID, not arbitrary source text; missing friend and spoofed source do not look up',async()=>{
+ await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ const lookups=[]
+ const dep={...ctx(),source:{...ctx().source,load:async n=>{lookups.push(n);return {...p,nick:n}}}}
+ const source={chat:group,from:{id:8},message_id:5,text:'Это обычное сообщение, а не ник'}
+ for(const text of ['Показать профиль','/profile@FaceitOriginalBot','Сравнить','/compare']){
+  calls.length=0;lookups.length=0
+  const msg=groupMessage(text,6);msg.message.reply_to_message=source
+  await runOriginal(msg,dep)
+  assert.deepEqual(lookups,/сравнить|compare/i.test(text)?['Alpha','Bravo']:['Bravo'])
+  const shot=calls.find(x=>x.method==='sendPhoto');assert.ok(shot)
+  assert.deepEqual(shot.reply_parameters,{message_id:5,allow_sending_without_reply:false})
+  assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[6])
+ }
+ for(const changed of [{...source,from:{id:99}},{...source,forward_origin:{type:'user'}},{...source,sender_chat:{id:-999}},{...source,from:{id:99,is_bot:true}},{...source,chat:{id:-99,type:'supergroup'}}]){
+  calls.length=0;lookups.length=0
+  const msg=groupMessage('Показать профиль',7);msg.message.reply_to_message=changed
+  await runOriginal(msg,dep);assert.equal(lookups.length,0);assert.ok(!calls.some(x=>x.method==='deleteMessage'||x.method==='sendPhoto'))
+ }
+ for(const text of ['как сохранить мой профиль?','просто сообщение','/myprofile@OtherBot','/constructor']){
+  calls.length=0;lookups.length=0;await runOriginal(groupMessage(text),dep);assert.equal(lookups.length,0);assert.equal(calls.length,0)
+ }
+ // An explicit legacy nickname reply still works when no author is available.
+ calls.length=0;lookups.length=0
+ const msg=groupMessage('/profile',8);msg.message.reply_to_message={chat:group,message_id:7,text:'Bravo'}
+ await runOriginal(msg,dep);assert.deepEqual(lookups,['Bravo']);assert.ok(calls.some(x=>x.method==='sendPhoto'))
+})
+
+test('comparison chooser is scoped to caller, lists only current group roster and cleans original command only after comparison',async()=>{
+ await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ await storage.set('team:-10',JSON.stringify({'7':'Alpha','8':'Bravo','9':'Charlie'}))
+ await storage.set('team:-20',JSON.stringify({'12':'Foreign'}))
+ calls.length=0
+ await runOriginal(groupMessage('Сравнение',100),ctx())
+ const chooser=calls.find(x=>x.method==='sendMessage')
+ assert.ok(chooser)
+ assert.deepEqual(chooser.reply_markup.inline_keyboard.flat().filter(b=>b.callback_data).map(b=>b.text),['Bravo','Charlie'])
+ assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ const key=[...values.keys()].find(k=>k.startsWith('original:state:draft:group:-10:7:'))
+ const mid=Number(key.split(':').at(-1))
+ calls.length=0
+ await runOriginal(tap(group,mid,'g:7:vs:8',8),ctx());assert.equal(calls.length,1);assert.equal(calls[0].show_alert,true)
+ calls.length=0
+ await runOriginal(tap(group,mid,'g:7:vs:12',7),ctx());assert.equal(calls.length,1);assert.equal(calls[0].show_alert,true)
+ calls.length=0
+ await runOriginal(tap(group,mid,'g:7:vs:8',7),ctx())
+ const photo=calls.findIndex(x=>x.method==='sendPhoto'),del=calls.findIndex(x=>x.method==='deleteMessage')
+ assert.ok(photo>=0&&del>photo);assert.equal(calls[del].message_id,100)
+ assert.match(calls[photo].caption,/Alpha VS Bravo/)
+ assert.deepEqual(JSON.parse(await storage.get('team:-10')),{'7':'Alpha','8':'Bravo','9':'Charlie'})
+ assert.equal(await storage.get('draft:group:-10:7:'+mid),undefined)
+})
+
+test('group card failures retain invoking command and no duplicate on Telegram timeout; no deletion scope escalation',async()=>{
+ await storage.set('player:7','Alpha')
+ const msg=groupMessage('/myprofile',66)
+ calls.length=0
+ await runOriginal(msg,{...ctx(),source:{...ctx().source,load:async()=>({error:'Лимит FACEIT API. Попробуйте позже.'})}})
+ assert.ok(calls.some(x=>/Лимит FACEIT API/.test(x.text)));assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ calls.length=0
+ // Simulate renderer falling back to plain text by returning an incomplete profile.
+ await runOriginal(msg,{...ctx(),source:{...ctx().source,load:async()=>({nick:'Alpha',elo:1000,recent:[]})},api:async(method,body)=>{calls.push({method,...body});return {message_id:7}}})
+ assert.ok(calls.some(x=>x.method==='sendMessage'));assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ calls.length=0
+ api.sendPhoto=async body=>{calls.push({method:'sendPhoto',...body});throw Error('timeout')}
+ await assert.rejects(runOriginal(msg,ctx()))
+ assert.equal(calls.filter(x=>x.method==='sendPhoto').length,1);assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ calls.length=0
+ api.sendPhoto=async body=>{calls.push({method:'sendPhoto',...body});return {message_id:123,photo:[{}]}}
+ api.deleteMessage=async body=>{calls.push({method:'deleteMessage',...body});throw {code:403}}
+ await runOriginal(msg,ctx())
+ assert.equal(calls.filter(x=>x.method==='sendPhoto').length,1);assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[66])
+})
+
+test('actual Telegram handlers render group cards from warm cache, without HTTP',async()=>{
+ const {default:message}=await import('../../tgcloud/handlers/message.js')
+ const {default:callback}=await import('../../tgcloud/handlers/callback_query.js')
+ await kv.set('original:mode',true)
+ await storage.set('player:7','Alpha')
+ await kv.set('original:profile:alpha',{...p,asOf:Date.now(),playerId:'fixture-alpha'})
+ await cache.set('lab:form2:100:fixture-alpha',Array.from({length:100},()=>games[0]))
+ api.http=()=>assert.fail('real HTTP is prohibited')
+ await message(groupMessage('/menu').message)
+ const shared=JSON.parse(await storage.get('shared:-10'))
+ calls.length=0
+ await callback(tap(group,shared.msg,'d:0:gform').callback_query)
+ assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ let mid=Number([...values.keys()].find(k=>k.startsWith('original:state:draft:group:-10:7:')).split(':').at(-1))
+ calls.length=0
+ await callback(tap(group,mid,'g:7:formc').callback_query)
+ const shot=calls.find(x=>x.method==='editMessageMedia');assert.equal(shot.message_id,mid)
+ assert.deepEqual(shot.reply_markup.inline_keyboard[0].map(b=>b.text),['20','✓ 50','100'])
+ calls.length=0
+ await message(groupMessage('/myprofile',79).message)
+ assert.ok(calls.some(x=>x.method==='sendPhoto'));assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[79])
+})
+
+test('group history rate limit surfaces safe localized notice, preserves input and never repeats request',async()=>{
+ await storage.set('player:7','Alpha')
+ let trips=0
+ const msg=groupMessage('Моя форма',99)
+ msg.message.is_topic_message=true;msg.message.message_thread_id=12
+ await runOriginal(msg,{...ctx(),source:{...ctx().source,games:async()=>{trips++;throw Error('limit')}}})
+ assert.equal(trips,1);assert.ok(calls.some(x=>x.method==='sendMessage'&&x.message_thread_id===12&&/Лимит FACEIT API/.test(x.text)))
+ assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+})
+
+test('explicit legacy nickname-text reply works even for a human author with a different saved nickname',async()=>{
+ await storage.set('player:8','Author')
+ const names=[]
+ const msg=groupMessage('/compare_nicks',99)
+ msg.message.reply_to_message={chat:group,from:{id:8},message_id:4,text:'Alpha Bravo'}
+ await runOriginal(msg,{...ctx(),source:{...ctx().source,load:async n=>{names.push(n);return {...p,nick:n}}}})
+ assert.deepEqual(names,['Alpha','Bravo']);assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[99])
+})

@@ -2,6 +2,7 @@ import {api,kv} from 'sdk'
 import {trace} from '../trace.js'
 import {menu} from './menu.js'
 import {replyRequest,publishReply} from './reply-cards.js'
+import {groupInteractive} from './group-interactive.js'
 import {membershipRequest,memberAction} from './chat-menu.js'
 import {storage,locked} from './store.js'
 import {source} from './data.js'
@@ -35,6 +36,16 @@ export async function runOriginal(update,overrides={}){
   return done
  }
  const job=async()=>{
+  if(['group','supergroup'].includes(m.chat.type)){
+   try{
+    const event=await groupInteractive({m,cb:update.callback_query,store,load:data.load,games:data.games,api:send})
+    if(event){if(typeof event==='string')try{await record(update,event,'direct')}catch{};return event}
+   }catch(e){
+    if(e?.message!=='limit')throw e
+    await send('sendMessage',{chat_id:m.chat.id,message_thread_id:m.is_topic_message?m.message_thread_id:undefined,disable_notification:true,text:locale(user)==='ru'?'Лимит FACEIT API. Попробуйте позже.':'FACEIT API rate limit. Please try again later.'})
+    return true
+   }
+  }
   const request=!update.callback_query&&replyRequest(m)
   if(request){const event=await publishReply(m,request,{load:data.load,api:send});if(event)try{await record(update,event,'reply')}catch{};return event}
   // Non-reply channel posts do not produce service messages.

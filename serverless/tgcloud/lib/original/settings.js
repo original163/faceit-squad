@@ -66,8 +66,8 @@ export async function settings({op,nick,mine,id,lang,store,load,send,home,prompt
  }
  if(op==='privacy'){
   return send(privacy+'\n\n'+tr(
-   'Храним привязку Telegram к нику, настройки, цель, избранное и участие в рейтингах. Ник отправляется в FACEIT для запроса публичной статистики. В группе ответы видят все. В тестовой версии данные хранятся в Telegram Serverless. Данные прежнего бота не удаляются.',
-   'We store your Telegram link to a nickname, preferences, goal, favorites and leaderboard entries. We send the nickname to FACEIT for public stats. Group replies are public to the group. The test version stores its data in Telegram Serverless. The previous bot’s data is not deleted.'),
+   'Храним привязку Telegram к нику, настройки, цель, избранное и участие в рейтингах. Ник отправляется в FACEIT для запроса публичной статистики. В группе ответы видят все; по запросу в ответ на сообщение участника бот может найти сохранённый ник и показать его публичную статистику. Приватные цели, настройки и избранное не публикуются. Данные хранятся в Telegram Serverless.',
+   'We store your Telegram link to a nickname, preferences, goal, favorites and leaderboard entries. We send the nickname to FACEIT for public stats. Group replies are public; when replying to a member’s message, the bot can resolve their saved nickname and show their public statistics. Private goals, settings and favourites are not published. Data is stored in Telegram Serverless.'),
    [[btn(tr('Удалить мои данные','Delete my data'),'erase','danger')],back]);
  }
  if(op==='erase'||op==='purge'){
