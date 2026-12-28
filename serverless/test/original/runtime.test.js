@@ -622,3 +622,63 @@ test('private saved nickname is never disclosed by friend reply without matching
  calls.length=0;await runOriginal(groupMessage('Мой профиль',89),ctx())
  assert.ok(calls.some(x=>x.method==='sendPhoto'))
 })
+
+test('ordinary group chatter never takes a lease',async()=>{
+ await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ let getMe=0;api.getMe=async()=>{getMe++;return {username:'FaceitOriginalBot'}}
+ let lockAttempts=0;const cas=kv.compareAndSwap
+ kv.compareAndSwap=async(k,...args)=>{if(k.startsWith('original:lock:'))lockAttempts++;return cas(k,...args)}
+ await runOriginal(groupMessage('обычный разговор, не команда'),ctx())
+ assert.equal(getMe,0);assert.equal(lockAttempts,0)
+})
+
+test('other members can render own cards concurrently in one group',async()=>{
+ await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ await runOriginal(groupMessage('/menu'),ctx())
+ const shared=JSON.parse(await storage.get('shared:-10'))
+ let unblock,entered
+ const gate=new Promise(r=>unblock=r),ready=new Promise(r=>entered=r)
+ const slow={...ctx(),source:{...ctx().source,load:async n=>{entered();await gate;return {...p,nick:n}}}}
+ const first=runOriginal(tap(group,shared.msg,'d:0:gmine',7),slow)
+ await ready
+ try{
+  calls.length=0
+  await runOriginal(tap(group,shared.msg,'d:0:gmine',8),ctx())
+  assert.ok(calls.some(x=>x.method==='sendPhoto'&&x.chat_id===-10))
+  assert.ok(!calls.some(x=>x.method==='answerCallbackQuery'&&/Повтори через секунду/.test(x.text)))
+ }finally{unblock();await first}
+ assert.equal(calls.filter(x=>x.method==='sendPhoto').length,2)
+})
+
+test('shared menu mutation remains serialized against another shared update',async()=>{
+ let unblock,entered
+ const gate=new Promise(r=>unblock=r),ready=new Promise(r=>entered=r)
+ const send=api.sendMessage
+ api.sendMessage=async body=>{if(body.chat_id===-10){entered();await gate}return send(body)}
+ const first=runOriginal(groupMessage('/menu',31),ctx());await ready
+ try{
+  const result=await runOriginal({...groupMessage('/menu',32),message:{...groupMessage('/menu',32).message,from:{id:8,language_code:'ru'}}},ctx())
+  assert.equal(result,false)
+ }finally{unblock();await first}
+ assert.equal(calls.filter(x=>x.method==='sendMessage'&&x.chat_id===-10).length,1)
+})
+
+test('released lease can be reclaimed atomically without deleting another active lease; old release marker remains fenced',async()=>{
+ const lock='original:lock:user:7',deleted=[]
+ const before=kv.delete;kv.delete=async k=>{deleted.push(k);return before(k)}
+ assert.equal(await locked(-10,7,async()=>assert.ok(!values.has('original:lock:chat:-10')),{userOnly:true}),true)
+ assert.match(values.get(lock),/^released:/)
+ assert.equal(await locked(-10,7,async()=>{}, {userOnly:true}),true)
+ assert.deepEqual(deleted,[])
+ // An old worker may still delete its own legacy release marker; do not
+ // acquire that marker before it expires or the old worker finishes.
+ values.set(lock,'release:old-token')
+ assert.equal(await locked(-10,7,async()=>assert.fail('legacy marker not yet free'),{userOnly:true}),false)
+ values.delete(lock)
+ // Simulate lease expiry followed by another worker acquiring it while the
+ // previous worker is ending. Compare-and-swap must not clear the new owner.
+ assert.equal(await locked(-10,7,async()=>{values.set(lock,'new-owner')},{userOnly:true}),true)
+ assert.equal(values.get(lock),'new-owner')
+ assert.deepEqual(deleted,[])
+ assert.equal(await locked(-10,7,async()=>assert.fail('new owner lease must be respected'),{userOnly:true}),false)
+})

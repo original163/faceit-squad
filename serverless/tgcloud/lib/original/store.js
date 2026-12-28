@@ -37,17 +37,27 @@ export const storage={
  },
  async nonce(){return (Number(await kv.incr('original:nonce',1)).toString(16).padStart(12,'0')).slice(-12)}
 }
-// Original polling serialized each chat; emulate that behavior across Serverless isolates.
-export async function locked(chat,uid,job){
- const keys=[...new Set(['original:lock:chat:'+chat,'original:lock:user:'+uid])].sort()
+// Shared writes retain chat + user serialization. Public own-card reads are
+// independent in groups and need only the caller's user lease.
+export async function locked(chat,uid,job,{userOnly=false}={}){
+ const keys=[...new Set([...(userOnly?[]:['original:lock:chat:'+chat]),'original:lock:user:'+uid])].sort()
  const held=[],token=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
  try{
   for(const key of keys){
-   if(!(await kv.compareAndSwap(key,null,token,{ttl:90})).ok)return false
+   let result=await kv.compareAndSwap(key,null,token,{ttl:90})
+   if(!result.ok){
+    const value=result.value===undefined?await kv.get(key,{consistent:true}):result.value
+    // New released markers may be claimed atomically. Do NOT take over the
+    // older release: marker: an in-flight older worker may still delete it.
+    if(value===null||typeof value==='string'&&value.startsWith('released:'))result=await kv.compareAndSwap(key,value,token,{ttl:90})
+   }
+   if(!result.ok)return false
    held.push(key)
   }
   await job();return true
  }finally{
-  for(const key of held)try{if((await kv.compareAndSwap(key,token,'release:'+token,{ttl:2})).ok)await kv.delete(key)}catch{}
+  // No unconditional delete after CAS: if the marker expires while a network
+  // call is in flight, a delete could otherwise remove another worker's lease.
+  for(const key of held)try{await kv.compareAndSwap(key,token,'released:'+token,{ttl:2})}catch{}
  }
 }
