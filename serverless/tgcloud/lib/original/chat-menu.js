@@ -129,8 +129,8 @@ export async function chatMenu({m,cb,requested,requestedOp,added,lang,id,api,sto
  if(!['top','join','leave'].includes(op)){
   await answer(legacy?tr('Меню обновлено. Нажми нужный раздел ещё раз.','Menu updated. Tap your section again.'):undefined);
   const result=await send('🎮 <b>FACEIT Squad</b> · CS2\n\n'+tr(
-   'Карточки публикуются прямо в чате. Сначала сохрани свой ник в личке с ботом.\n\nОтветь на сообщение друга «Показать профиль» или «Сравнить». Для участия в рейтинге нажми «Рейтинг чата» → «Моё участие».',
-   'Cards appear directly in this chat. Save your nickname in private first.\n\nReply to a friend with /profile or /compare. To join, tap Leaderboard → My membership.'),
+   'Карточки публикуются прямо в чате. Сначала сохрани свой ник в личке с ботом.\n\nОтветь на сообщение друга из рейтинга этого чата «Показать профиль» или «Сравнить». Для участия в рейтинге нажми «Рейтинг чата» → «Моё участие».',
+   'Cards appear directly in this chat. Save your nickname in private first.\n\nReply to a friend on this group leaderboard with /profile or /compare. To join, tap Leaderboard → My membership.'),
    [...links,[btn(tr('🏆 Рейтинг чата','🏆 Leaderboard'),'gtop','primary')],
     [btn(tr('🔔 Анонсы обновлений','🔔 Release announcements'),'announcements')],
     [link(tr('⚙️ Настройки','⚙️ Settings'),'settings'),link(tr('💬 Фидбек','💬 Feedback'),'feedback')]]);

@@ -5,12 +5,12 @@ const releaseNotes={
  '1.3.0':{
   ru:'📣 FACEIT Squad обновился до v1.3.0!\n\n'+
    'Теперь статистика доступна прямо в вашем чате: Мой профиль, Моя форма (20/50/100 матчей), Мои карты, Мои достижения, Сравнение и Рейтинг чата.\n\n'+
-   'Чтобы увидеть карточку друга, ответьте на его сообщение «Показать профиль» (/profile). Чтобы сравнить себя с ним — «Сравнить» (/compare).\n\n'+
+   'Чтобы увидеть карточку друга из рейтинга этого чата, ответьте на его сообщение «Показать профиль» (/profile). Чтобы сравнить себя с ним — «Сравнить» (/compare).\n\n'+
    'Сохраните свой ник один раз в личке с ботом и откройте /menu. После успешной отправки карточки бот удалит вызвавшую команду, если у него есть соответствующие права.\n\n'+
    '@FaceitOriginalBot',
   en:'📣 FACEIT Squad has been updated to v1.3.0!\n\n'+
    'Stats are now available directly in your group: My profile, My form (20/50/100 matches), My maps, My achievements, Compare and Leaderboard.\n\n'+
-   'Reply to a friend with /profile to see their stats, or /compare to compare with them.\n\n'+
+   'Reply to a friend on this group leaderboard with /profile to see their stats, or /compare to compare with them.\n\n'+
    'Save your nickname once in private, then open /menu in the group. The bot removes an invoking command only after its card is delivered and if it has permission.\n\n'+
    '@FaceitOriginalBot'
  }

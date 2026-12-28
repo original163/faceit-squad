@@ -104,9 +104,13 @@ export async function groupInteractive({m,cb,store,load,games,api}){
  let target=mine
  if(request.friend){
   const saved=await store.get(bindings(request.friend))
-  if(!valid(saved))return fail(tr('У этого игрока не указан ник FACEIT.','This player has not entered a FACEIT nickname.'))
-  if(op==='friend')target=saved
-  else request.rivalNick=saved
+  const roster=await read(store,'team:'+chat)||{}
+  const publicNick=Object.hasOwn(roster,String(request.friend))?roster[request.friend]:undefined
+  // Saving a nickname in private is not consent to reveal its Telegram link.
+  // Only an explicit, current membership in this exact group permits lookup.
+  if(!valid(saved)||!valid(publicNick)||saved.toLowerCase()!==publicNick.toLowerCase())return fail(tr('Этот участник должен сохранить ник и вступить в рейтинг этого чата. Если ник изменился, выйдите из рейтинга и вступите снова.','This member must save their nickname and join this group leaderboard. If their nickname has changed, leave and join again.'))
+  if(op==='friend')target=publicNick
+  else request.rivalNick=publicNick
  }
  if(op!=='friend'&&!valid(mine))return fail(noNick,true)
  if(state&&state.nick!==mine)return fail(tr('Ваш ник изменился. Откройте раздел заново.','Your nickname changed. Open the section again.'))

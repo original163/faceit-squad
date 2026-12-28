@@ -449,6 +449,7 @@ test('personal cards publish directly in group, only caller controls card and co
 
 test('reply to friend resolves trusted Telegram ID, not arbitrary source text; missing friend and spoofed source do not look up',async()=>{
  await storage.set('player:7','Alpha');await storage.set('player:8','Bravo')
+ await storage.set('team:-10',JSON.stringify({'8':'Bravo'}))
  const lookups=[]
  const dep={...ctx(),source:{...ctx().source,load:async n=>{lookups.push(n);return {...p,nick:n}}}}
  const source={chat:group,from:{id:8},message_id:5,text:'Это обычное сообщение, а не ник'}
@@ -594,4 +595,30 @@ test('actual release task and Telegram callback use verified group once, menu is
  assert.equal(await storage.get('announce:-10'),'off')
  await callback(tap(group,shared.msg,'d:0:announceon',7).callback_query)
  assert.equal(await storage.get('announce:-10'),'on')
+})
+
+test('private saved nickname is never disclosed by friend reply without matching opt-in in this exact group',async()=>{
+ await storage.set('player:7','Alpha')
+ await storage.set('player:8','PrivateBravo')
+ await storage.set('team:-20',JSON.stringify({'8':'PrivateBravo'}))
+ const msg=groupMessage('Показать профиль',88)
+ msg.message.reply_to_message={chat:group,from:{id:8},message_id:4,text:'обычное сообщение'}
+ const dep={...ctx(),source:{...ctx().source,load:()=>assert.fail('Private profile must not be queried')}}
+ for(const roster of [{},{'8':'OldBravo'},{'8':'invalid nick'},{'9':'PrivateBravo'}]){
+  await storage.set('team:-10',JSON.stringify(roster))
+  for(const text of ['Показать профиль','/profile','Сравнить','/compare']){
+   calls.length=0;msg.message.text=text;await runOriginal(msg,dep)
+   assert.equal(calls.length,1);assert.equal(calls[0].method,'sendMessage')
+   assert.match(calls[0].text,/вступить в рейтинг этого чата/)
+   assert.doesNotMatch(calls[0].text,/PrivateBravo|OldBravo/)
+   assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+  }
+ }
+ await storage.set('team:-10',JSON.stringify({'8':'privatebravo'}))
+ msg.message.text='Показать профиль';calls.length=0
+ await runOriginal(msg,ctx());assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[88])
+ // The caller can still intentionally show their own profile without joining.
+ calls.length=0;await runOriginal(groupMessage('Мой профиль',89),ctx())
+ assert.ok(calls.some(x=>x.method==='sendPhoto'))
 })
