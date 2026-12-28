@@ -563,3 +563,35 @@ test('explicit legacy nickname-text reply works even for a human author with a d
  assert.deepEqual(names,['Alpha','Bravo']);assert.ok(calls.some(x=>x.method==='sendPhoto'))
  assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[99])
 })
+
+test('actual release task and Telegram callback use verified group once, menu is preserved and only group admin opts out',async()=>{
+ const {default:task}=await import('../../tgcloud/tasks/originalReleasePage.js')
+ const {default:callback}=await import('../../tgcloud/handlers/callback_query.js')
+ await kv.set('original:mode',true)
+ api.getMe=async()=>({username:'FaceitOriginalBot',id:123})
+ api.getChat=async({chat_id})=>({id:chat_id,type:'supergroup'})
+ api.getChatMember=async()=>({user:{id:123},status:'member'})
+ api.getChatAdministrators=async()=>[{user:{id:7},status:'creator'}]
+ await runOriginal(groupMessage('/menu'),ctx())
+ const shared=JSON.parse(await storage.get('shared:-10'))
+ calls.length=0
+ const preview=await task({version:'1.3.0',mode:'preview'})
+ assert.equal(preview.eligible,1);assert.equal(calls.length,0)
+ const posted=await task({version:'1.3.0',mode:'send'})
+ assert.equal(posted.sent,1);assert.equal(calls.filter(x=>x.method==='sendMessage').length,1)
+ const record=await kv.get('original:release-announcement:1.3.0:-10')
+ assert.equal(record.status,'sent')
+ await task({version:'1.3.0',mode:'send'});assert.equal(calls.filter(x=>x.method==='sendMessage').length,1)
+ calls.length=0
+ await callback(tap(group,record.message,'a:1.3.0:menu',8).callback_query)
+ assert.ok(calls.some(x=>x.method==='editMessageText'&&x.message_id===shared.msg))
+ assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ calls.length=0
+ await callback(tap(group,record.message,'a:1.3.0:off',8).callback_query)
+ assert.equal(await storage.get('announce:-10'),undefined)
+ assert.equal(calls.find(x=>x.method==='answerCallbackQuery').show_alert,true)
+ await callback(tap(group,record.message,'a:1.3.0:off',7).callback_query)
+ assert.equal(await storage.get('announce:-10'),'off')
+ await callback(tap(group,shared.msg,'d:0:announceon',7).callback_query)
+ assert.equal(await storage.get('announce:-10'),'on')
+})

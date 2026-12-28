@@ -1,4 +1,5 @@
 import {weeklySettings} from './weekly.js';
+import {announcementSettings} from './release-announcement.js';
 import {nonce} from './nonce.js';
 
 const routes={profile:'mine',form:'form',maps:'maps',compare:'compare',find:'find',badges:'badges'};
@@ -87,7 +88,7 @@ export async function chatMenu({m,cb,requested,requestedOp,added,lang,id,api,sto
    if(current&&current.msg!==m.message_id)return answer(tr('Это старое меню. Используй последнее меню чата.','Use the latest group menu.'),true);
    if(!current){
     if(!legacy&&!buttons.some(b=>b.callback_data==='d:0:top'))return answer(hint,true);
-    current={msg:m.message_id,photo:!!m.photo,topic};
+    current={msg:m.message_id,photo:!!m.photo,topic,lang};
     await store.set(key,JSON.stringify(current));
    }
   }
@@ -116,13 +117,14 @@ export async function chatMenu({m,cb,requested,requestedOp,added,lang,id,api,sto
   const post=!topic&&(m.reply_to_message?.is_automatic_forward?m.reply_to_message.message_id:m.message_thread_id);
   const sent=await api('sendMessage',{...data,text,message_thread_id:topic,disable_notification:true,
    reply_parameters:cleanCommand&&!post?undefined:{message_id:post||m.message_id,allow_sending_without_reply:true}});
-  await store.set(key,JSON.stringify({msg:sent.message_id,topic}));
+  await store.set(key,JSON.stringify({msg:sent.message_id,topic,lang}));
   return sent;
  };
  if(['weekly','weekon','weekoff','weekzones','weekzone'].includes(op)){
   return weeklySettings({op,nick,api,store,chat,id,topic:current?.topic,lang,btn,home,
    denied:text=>answer(text,true),send:async(text,rows)=>{await answer();return send(text,[...rows,...links])}});
  }
+ if(['announcements','announceon','announceoff'].includes(op))return announcementSettings({op,store,api,chat,id,lang,btn,home,denied:text=>answer(text,true),send:async(text,rows)=>{await answer();return send(text,rows)}});
  if(op==='member')return openMembership({m,id,lang,api,store,answer});
  if(!['top','join','leave'].includes(op)){
   await answer(legacy?tr('Меню обновлено. Нажми нужный раздел ещё раз.','Menu updated. Tap your section again.'):undefined);
@@ -130,6 +132,7 @@ export async function chatMenu({m,cb,requested,requestedOp,added,lang,id,api,sto
    'Карточки публикуются прямо в чате. Сначала сохрани свой ник в личке с ботом.\n\nОтветь на сообщение друга «Показать профиль» или «Сравнить». Для участия в рейтинге нажми «Рейтинг чата» → «Моё участие».',
    'Cards appear directly in this chat. Save your nickname in private first.\n\nReply to a friend with /profile or /compare. To join, tap Leaderboard → My membership.'),
    [...links,[btn(tr('🏆 Рейтинг чата','🏆 Leaderboard'),'gtop','primary')],
+    [btn(tr('🔔 Анонсы обновлений','🔔 Release announcements'),'announcements')],
     [link(tr('⚙️ Настройки','⚙️ Settings'),'settings'),link(tr('💬 Фидбек','💬 Feedback'),'feedback')]]);
   // Only remove the triggering command after the menu is available.
   if(cleanCommand)await api('deleteMessage',{chat_id:chat,message_id:m.message_id}).catch(()=>{});
@@ -162,7 +165,7 @@ export async function chatMenu({m,cb,requested,requestedOp,added,lang,id,api,sto
  const result=await send(tr('🏆 <b>Топ чата по Elo</b>','🏆 <b>Group Elo leaderboard</b>')+' · '+names.length+'\n\n'+rows.join('\n')+'\n\n'+
   tr('При участии твой ник и Elo видны группе.','Joining makes your nickname and Elo public to this group.'),
   [[btn(tr('👤 Моё участие','👤 My membership'),'member','primary')],
-   [btn(tr('🔄 Обновить','🔄 Refresh'),'gtop'),btn(tr('📅 Сводка недели','📅 Weekly recap'),'weekly')],...links,[home()]]);
+   [btn(tr('🔄 Обновить','🔄 Refresh'),'gtop'),btn(tr('📅 Сводка недели','📅 Weekly recap'),'weekly')],...links,[btn(tr('🔔 Анонсы обновлений','🔔 Release announcements'),'announcements')],[home()]]);
  if(cleanCommand)await api('deleteMessage',{chat_id:chat,message_id:m.message_id}).catch(()=>{});
  return result;
 }

@@ -3,7 +3,8 @@ import {trace} from '../trace.js'
 import {menu} from './menu.js'
 import {replyRequest,publishReply} from './reply-cards.js'
 import {groupInteractive} from './group-interactive.js'
-import {membershipRequest,memberAction} from './chat-menu.js'
+import {membershipRequest,memberAction,chatMenu} from './chat-menu.js'
+import {releaseCallback} from './release-announcement.js'
 import {storage,locked} from './store.js'
 import {source} from './data.js'
 import {transport} from './transport.js'
@@ -37,6 +38,7 @@ export async function runOriginal(update,overrides={}){
  }
  const job=async()=>{
   if(['group','supergroup'].includes(m.chat.type)){
+   if(await releaseCallback({m,cb:update.callback_query,store,api:send,kv,openMenu:()=>chatMenu({m:{...m,text:'release announcement'},requested:true,lang:locale(user),id:user.id,api:send,store,load:data.load})}))return true
    try{
     const event=await groupInteractive({m,cb:update.callback_query,store,load:data.load,games:data.games,api:send})
     if(event){if(typeof event==='string')try{await record(update,event,'direct')}catch{};return event}
