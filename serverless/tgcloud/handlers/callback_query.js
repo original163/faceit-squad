@@ -1,2 +1,7 @@
 import {originalEnabled,runOriginal} from '../lib/original/runtime.js'
-export default async function(update){if(await originalEnabled())return runOriginal({callback_query:update})}
+import {enqueueGroup} from '../lib/original/group-queue.js'
+export default async function(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||!await originalEnabled())return
+ const update={callback_query:input}
+ if(!await enqueueGroup(update))return runOriginal(update)
+}
