@@ -13,6 +13,9 @@ async function call(method,data){
  try{return await api[method](data)}catch(e){throw normalized(e)}
 }
 const textData=({text,entities,parse_mode,...rest})=>rest
+export function imageCaption(visual,lang){
+ return [visual.caption,...visual.players.flatMap(p=>[p.staleAt?(lang==='ru'?'Сохранённые данные · ':'Saved data · ')+localDate(p.staleAt,{i:lang==='ru'?0:1,zone:p.zone||'Europe/Samara'}):null,p.warning?translator(lang)(typeof p.warning==='string'?p.warning:'Лимит FACEIT API. Попробуйте позже.'):null]).filter(Boolean),visual.hideCredit?null:'@FaceitOriginalBot'].filter(Boolean).join('\n')
+}
 export function transport(update,store,tr){
  const m=update.callback_query?.message??update.message??update.channel_post
  const user=update.callback_query?.from??m?.from
@@ -30,13 +33,16 @@ export function transport(update,store,tr){
  }
  async function image(data,visual,mid){
   let bytes;const cover=!visual?.players?.length
+  if(!personal){tr?.stage('render');tr?.log('group.stage',{stage:'render'});await tr?.save?.()}
   try{bytes=cover?originalCover():await render(visual,lang,tr)}catch(e){tr?.error('render unavailable',e);return null}
   const photo=new InputFile(bytes,cover?'faceit-cover.jpg':'faceit.png',{type:cover?'image/jpeg':'image/png'})
-  const caption=visual?.players?.length?[visual.caption,...visual.players.flatMap(p=>[p.staleAt?(lang==='ru'?'Сохранённые данные · ':'Saved data · ')+localDate(p.staleAt,{i:lang==='ru'?0:1,zone:p.zone||'Europe/Samara'}):null,p.warning?translator(lang)(typeof p.warning==='string'?p.warning:'Лимит FACEIT API. Попробуйте позже.'):null]).filter(Boolean),visual.hideCredit?null:'@FaceitOriginalBot'].filter(Boolean).join('\n'):data.text
+  const caption=visual?.players?.length?imageCaption(visual,lang):data.text
   const share=personal&&visual?await shareMarkup(visual,data.reply_markup,user,store):{markup:data.reply_markup}
   const rest={...textData(data),reply_markup:share.markup}
+  if(!personal){tr?.stage('photo.upload');tr?.log('group.stage',{stage:'photo.upload'});await tr?.save?.()}
   const result=mid?await call('editMessageMedia',{...rest,message_id:mid,media:{type:'photo',media:photo,caption,...(!visual?.players?.length&&data.parse_mode?{parse_mode:data.parse_mode}:{})}})
   :await call('sendPhoto',{...rest,photo,caption,...(!visual?.players?.length&&data.parse_mode?{parse_mode:data.parse_mode}:{})})
+  if(!personal){tr?.log('group.stage',{stage:'photo.uploaded'});await tr?.save?.()}
   if(share.token)await saveSharedPhoto(user,share.token,visual,result)
   return result
  }

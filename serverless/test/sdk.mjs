@@ -5,3 +5,5 @@ export class InputFile {
 }
 export const fetch=(...args)=>api.http(...args)
 export const cache={}
+
+export const tasks={}

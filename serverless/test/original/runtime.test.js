@@ -1,7 +1,7 @@
 import {registerHooks} from 'node:module'
 import {test,beforeEach} from 'node:test'
 import assert from 'node:assert/strict'
-import {api,kv,cache} from '../sdk.mjs'
+import {api,kv,cache,tasks} from '../sdk.mjs'
 registerHooks({resolve(id,context,next){return id==='sdk'?{shortCircuit:true,url:new URL('../sdk.mjs',import.meta.url).href}:next(id,context)}})
 const {runOriginal}=await import('../../tgcloud/lib/original/runtime.js')
 const {render}=await import('../../tgcloud/lib/original/visual.js')
@@ -9,14 +9,15 @@ const {source}=await import('../../tgcloud/lib/original/data.js')
 const {storage,locked}=await import('../../tgcloud/lib/original/store.js')
 const p={nick:'Alpha',elo:1873,level:9,kd:1.2,adr:81,wr:52,hs:44,matches:213,wins:110,recent:['0','1'],career:{rounds:1000,entry:250,sniper:180,blind:1000}}
 const games=[{map:'mirage',win:1,kd:1.2,adr:81,kills:20,deaths:15,assists:5,hs:44,score:'13 / 9'}]
-let calls,values,n
+let calls,values,n,queued
 const screen=()=>calls.findLast(c=>c.method!=='deleteMessage')
 const tr={log(){},stage(){},error(){}}
 beforeEach(()=>{
- calls=[];values=new Map();n=100
+ calls=[];values=new Map();n=100;queued=[]
+ tasks.enqueue=async(name,input,options)=>{queued.push({name,input:JSON.parse(JSON.stringify(input)),options})}
  api.getMe=async()=>({username:'FaceitOriginalBot'})
  for(const k of ['sendMessage','sendPhoto','editMessageMedia','editMessageText','editMessageCaption','answerCallbackQuery','deleteMessage','getChatAdministrators']){
-  api[k]=async body=>{calls.push({method:k,...body});return {message_id:body.message_id??++n,photo:k==='sendPhoto'||k==='editMessageMedia'?[{}]:undefined}}
+  api[k]=async body=>{calls.push({method:k,...body});return {chat:{id:body.chat_id},message_id:body.message_id??++n,photo:k==='sendPhoto'||k==='editMessageMedia'?[{file_id:'fixture'}]:undefined}}
  }
  kv.get=cache.get=async k=>values.get(k)??null
  kv.set=cache.set=async(k,v)=>values.set(k,v)
@@ -25,6 +26,22 @@ beforeEach(()=>{
  kv.incr=async k=>{const x=(values.get(k)??0)+1;values.set(k,x);return x}
  kv.compareAndSwap=async(k,expected,v)=>{if((values.get(k)??null)!==expected)return {ok:false};values.set(k,v);return {ok:true}}
 })
+const {default:photoWorker}=await import('../../tgcloud/tasks/originalGroupPhoto.js')
+async function upgrade(){
+ const watch=queued.shift()
+ assert.deepEqual(watch.options,{delay:12})
+ assert.equal(watch.input.watch,true)
+ const task=queued.shift()
+ assert.equal(task.input.token,watch.input.token)
+ assert.equal(task?.name,'originalGroupPhoto')
+ assert.deepEqual(Object.keys(task.input),['token'])
+ await kv.set('original:mode',true)
+ await photoWorker(task.input)
+ const count=calls.length
+ await photoWorker(watch.input)
+ assert.equal(calls.length,count)
+ return calls.findLast(x=>x.method==='editMessageMedia')
+}
 const ctx=()=>({trace:tr,source:{load:async n=>({...p,nick:n}),games:async()=>games}})
 const privateMessage=(text,mid=1)=>({message:{chat:{id:7,type:'private'},from:{id:7,language_code:'ru'},message_id:mid,text}})
 const group={id:-10,type:'supergroup'}
@@ -142,6 +159,9 @@ test('actual Telegram entry points use Original only with local migration switch
  const shared=JSON.parse(await storage.get('shared:-10'))
  await storage.set('player:7','Alpha')
  await callback(tap(c,id??shared.msg,'d:0:gtop').callback_query)
+ assert.equal(queued[0].name,'originalGroupCard')
+ const {default:worker}=await import('../../tgcloud/tasks/originalGroupCard.js')
+ await worker(queued[0].input)
  assert.match(screen().text,/Топ чата/)
  calls.length=0
  await channel({chat:{id:-22,type:'channel'},message_id:4,text:'Ordinary channel post'})
@@ -419,30 +439,38 @@ test('personal cards publish directly in group, only caller controls card and co
  const shared=JSON.parse(await storage.get('shared:-10'))
  calls.length=0
  await runOriginal(tap(group,shared.msg,'d:0:gmine',7),ctx())
- const first=calls.find(x=>x.method==='sendPhoto')
- assert.equal(first.chat_id,-10);assert.ok(first.photo.bytes);assert.ok(!calls.some(x=>x.method==='editMessageMedia'||x.method==='deleteMessage'))
+ const first=calls.find(x=>x.method==='sendMessage')
+ assert.equal(first.chat_id,-10);assert.equal(first.text,'⏳ Готовлю карточку…');assert.ok(!calls.some(x=>x.method==='editMessageMedia'||x.method==='deleteMessage'))
+ const initial=await upgrade()
+ assert.ok(initial.media.media.bytes)
  const stateKey=[...values.keys()].find(k=>k.startsWith('original:state:draft:group:-10:7:'))
  const mid=Number(stateKey.split(':').at(-1))
- const form=first.reply_markup.inline_keyboard.flat().find(b=>b.callback_data==='g:7:form')
+ const form=initial.reply_markup.inline_keyboard.flat().find(b=>b.callback_data==='g:7:form')
  assert.ok(form)
  calls.length=0
  await runOriginal(tap(group,mid,form.callback_data,8),ctx());assert.equal(calls.length,1);assert.equal(calls[0].show_alert,true)
  calls.length=0
- await runOriginal(tap(group,mid,form.callback_data,7),ctx())
+ const next=tap(group,mid,form.callback_data,7)
+ next.callback_query.message.photo=[{}]
+ await runOriginal(next,ctx())
+ assert.ok(calls.some(x=>x.method==='editMessageCaption'))
+ await upgrade()
  const edited=calls.find(x=>x.method==='editMessageMedia')
  assert.equal(edited.message_id,mid);assert.deepEqual(edited.reply_markup.inline_keyboard[0].map(b=>b.text),['✓ 20','50','100'])
  calls.length=0
  await runOriginal(tap(group,shared.msg,'d:0:gmine',8),ctx())
- assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ assert.ok(calls.some(x=>x.method==='sendMessage'))
  assert.ok(!calls.some(x=>x.method==='editMessageMedia'||x.method==='deleteMessage'))
  assert.equal(JSON.parse(await storage.get('shared:-10')).msg,shared.msg)
  calls.length=0
+ await upgrade()
  const msg=groupMessage('Мои достижения',77);msg.message.is_topic_message=true;msg.message.message_thread_id=12
  await runOriginal(msg,ctx())
- const photoIndex=calls.findIndex(x=>x.method==='sendPhoto'),del=calls.findIndex(x=>x.method==='deleteMessage')
+ await upgrade()
+ const photoIndex=calls.findIndex(x=>x.method==='sendMessage'),del=calls.findIndex(x=>x.method==='deleteMessage')
  assert.ok(photoIndex>=0&&del>photoIndex);assert.equal(calls[photoIndex].message_thread_id,12);assert.equal(calls[del].message_id,77)
  calls.length=0
- await runOriginal(groupMessage('/maps',78),ctx());assert.ok(calls.some(x=>x.method==='sendPhoto'));assert.equal(calls.find(x=>x.method==='deleteMessage').message_id,78)
+ await runOriginal(groupMessage('/maps',78),ctx());await upgrade();assert.ok(calls.some(x=>x.method==='sendMessage'));assert.equal(calls.find(x=>x.method==='deleteMessage').message_id,78)
  assert.deepEqual(JSON.parse(await storage.get('goal:7')),{nick:'Alpha',elo:9999})
  assert.deepEqual(JSON.parse(await storage.get('prefs:7')),{theme:'neon',favorites:['SecretFavorite']})
 })
@@ -458,7 +486,7 @@ test('reply to friend resolves trusted Telegram ID, not arbitrary source text; m
   const msg=groupMessage(text,6);msg.message.reply_to_message=source
   await runOriginal(msg,dep)
   assert.deepEqual(lookups,/сравнить|compare/i.test(text)?['Alpha','Bravo']:['Bravo'])
-  const shot=calls.find(x=>x.method==='sendPhoto');assert.ok(shot)
+  const shot=calls.find(x=>x.method==='sendMessage');assert.ok(shot);await upgrade()
   assert.deepEqual(shot.reply_parameters,{message_id:5,allow_sending_without_reply:false})
   assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[6])
  }
@@ -494,9 +522,10 @@ test('comparison chooser is scoped to caller, lists only current group roster an
  await runOriginal(tap(group,mid,'g:7:vs:12',7),ctx());assert.equal(calls.length,1);assert.equal(calls[0].show_alert,true)
  calls.length=0
  await runOriginal(tap(group,mid,'g:7:vs:8',7),ctx())
- const photo=calls.findIndex(x=>x.method==='sendPhoto'),del=calls.findIndex(x=>x.method==='deleteMessage')
+ await upgrade()
+ const photo=calls.findIndex(x=>x.method==='editMessageMedia'),del=calls.findIndex(x=>x.method==='deleteMessage')
  assert.ok(photo>=0&&del>photo);assert.equal(calls[del].message_id,100)
- assert.match(calls[photo].caption,/Alpha VS Bravo/)
+ assert.match(calls[photo].media.caption,/Alpha VS Bravo/)
  assert.deepEqual(JSON.parse(await storage.get('team:-10')),{'7':'Alpha','8':'Bravo','9':'Charlie'})
  assert.equal(await storage.get('draft:group:-10:7:'+mid),undefined)
 })
@@ -507,24 +536,32 @@ test('group card failures retain invoking command and no duplicate on Telegram t
  calls.length=0
  await runOriginal(msg,{...ctx(),source:{...ctx().source,load:async()=>({error:'Лимит FACEIT API. Попробуйте позже.'})}})
  assert.ok(calls.some(x=>/Лимит FACEIT API/.test(x.text)));assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ assert.equal(queued.shift().input.watch,true)
  calls.length=0
- // Simulate renderer falling back to plain text by returning an incomplete profile.
- await runOriginal(msg,{...ctx(),source:{...ctx().source,load:async()=>({nick:'Alpha',elo:1000,recent:[]})},api:async(method,body)=>{calls.push({method,...body});return {message_id:7}}})
- assert.ok(calls.some(x=>x.method==='sendMessage'));assert.ok(!calls.some(x=>x.method==='deleteMessage'))
+ // No confirmed Telegram message means no upload, cleanup, or second send.
+ for(const result of [undefined,true,{message_id:7},{chat:{id:-20},message_id:8},{chat:group,message_id:66}]){
+  await assert.rejects(runOriginal(msg,{...ctx(),api:async(method,body)=>{calls.push({method,...body});return result}}))
+  assert.deepEqual(calls.map(x=>x.method),['sendMessage'])
+  assert.equal(queued.length,0)
+  calls.length=0
+ }
+ await runOriginal(msg,ctx())
+ api.editMessageMedia=async body=>{calls.push({method:'editMessageMedia',...body});throw Error('timeout')}
+ await upgrade()
+ assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageMedia','editMessageText'])
  calls.length=0
- api.sendPhoto=async body=>{calls.push({method:'sendPhoto',...body});throw Error('timeout')}
- await assert.rejects(runOriginal(msg,ctx()))
- assert.equal(calls.filter(x=>x.method==='sendPhoto').length,1);assert.ok(!calls.some(x=>x.method==='deleteMessage'))
- calls.length=0
- api.sendPhoto=async body=>{calls.push({method:'sendPhoto',...body});return {message_id:123,photo:[{}]}}
+ api.editMessageMedia=async body=>{calls.push({method:'editMessageMedia',...body});return {chat:group,message_id:body.message_id,photo:[{file_id:'fixture'}]}}
  api.deleteMessage=async body=>{calls.push({method:'deleteMessage',...body});throw {code:403}}
  await runOriginal(msg,ctx())
- assert.equal(calls.filter(x=>x.method==='sendPhoto').length,1);assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[66])
+ await upgrade()
+ assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageMedia','deleteMessage'])
+ assert.equal(calls.at(-1).message_id,66)
 })
 
 test('actual Telegram handlers render group cards from warm cache, without HTTP',async()=>{
  const {default:message}=await import('../../tgcloud/handlers/message.js')
  const {default:callback}=await import('../../tgcloud/handlers/callback_query.js')
+ const {default:worker}=await import('../../tgcloud/tasks/originalGroupCard.js')
  await kv.set('original:mode',true)
  await storage.set('player:7','Alpha')
  await kv.set('original:profile:alpha',{...p,asOf:Date.now(),playerId:'fixture-alpha'})
@@ -534,15 +571,19 @@ test('actual Telegram handlers render group cards from warm cache, without HTTP'
  const shared=JSON.parse(await storage.get('shared:-10'))
  calls.length=0
  await callback(tap(group,shared.msg,'d:0:gform').callback_query)
- assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ await worker(queued.shift().input)
+ assert.ok(calls.some(x=>x.method==='sendMessage'));await upgrade()
  let mid=Number([...values.keys()].find(k=>k.startsWith('original:state:draft:group:-10:7:')).split(':').at(-1))
  calls.length=0
- await callback(tap(group,mid,'g:7:formc').callback_query)
+ await callback({...tap(group,mid,'g:7:formc').callback_query,id:'q2'})
+ await worker(queued.shift().input)
+ await upgrade()
  const shot=calls.find(x=>x.method==='editMessageMedia');assert.equal(shot.message_id,mid)
  assert.deepEqual(shot.reply_markup.inline_keyboard[0].map(b=>b.text),['20','✓ 50','100'])
  calls.length=0
  await message(groupMessage('/myprofile',79).message)
- assert.ok(calls.some(x=>x.method==='sendPhoto'));assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[79])
+ await worker(queued.shift().input)
+ assert.ok(calls.some(x=>x.method==='sendMessage'));await upgrade();assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[79])
 })
 
 test('group history rate limit surfaces safe localized notice, preserves input and never repeats request',async()=>{
@@ -551,7 +592,7 @@ test('group history rate limit surfaces safe localized notice, preserves input a
  const msg=groupMessage('Моя форма',99)
  msg.message.is_topic_message=true;msg.message.message_thread_id=12
  await runOriginal(msg,{...ctx(),source:{...ctx().source,games:async()=>{trips++;throw Error('limit')}}})
- assert.equal(trips,1);assert.ok(calls.some(x=>x.method==='sendMessage'&&x.message_thread_id===12&&/Лимит FACEIT API/.test(x.text)))
+ assert.equal(trips,1);assert.equal(calls[0].message_thread_id,12);assert.ok(calls.some(x=>x.method==='editMessageText'&&/Лимит FACEIT API/.test(x.text)))
  assert.ok(!calls.some(x=>x.method==='deleteMessage'))
 })
 
@@ -616,11 +657,12 @@ test('private saved nickname is never disclosed by friend reply without matching
  }
  await storage.set('team:-10',JSON.stringify({'8':'privatebravo'}))
  msg.message.text='Показать профиль';calls.length=0
- await runOriginal(msg,ctx());assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ await runOriginal(msg,ctx());assert.ok(calls.some(x=>x.method==='sendMessage'))
+ await upgrade()
  assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[88])
  // The caller can still intentionally show their own profile without joining.
  calls.length=0;await runOriginal(groupMessage('Мой профиль',89),ctx())
- assert.ok(calls.some(x=>x.method==='sendPhoto'))
+ assert.ok(calls.some(x=>x.method==='sendMessage'))
 })
 
 test('ordinary group chatter never takes a lease',async()=>{
@@ -639,15 +681,15 @@ test('other members can render own cards concurrently in one group',async()=>{
  let unblock,entered
  const gate=new Promise(r=>unblock=r),ready=new Promise(r=>entered=r)
  const slow={...ctx(),source:{...ctx().source,load:async n=>{entered();await gate;return {...p,nick:n}}}}
+ calls.length=0
  const first=runOriginal(tap(group,shared.msg,'d:0:gmine',7),slow)
  await ready
  try{
-  calls.length=0
   await runOriginal(tap(group,shared.msg,'d:0:gmine',8),ctx())
-  assert.ok(calls.some(x=>x.method==='sendPhoto'&&x.chat_id===-10))
+  assert.ok(calls.some(x=>x.method==='sendMessage'&&x.chat_id===-10))
   assert.ok(!calls.some(x=>x.method==='answerCallbackQuery'&&/Повтори через секунду/.test(x.text)))
  }finally{unblock();await first}
- assert.equal(calls.filter(x=>x.method==='sendPhoto').length,2)
+ assert.equal(calls.filter(x=>x.method==='sendMessage').length,2)
 })
 
 test('shared menu mutation remains serialized against another shared update',async()=>{
@@ -681,4 +723,234 @@ test('released lease can be reclaimed atomically without deleting another active
  assert.equal(values.get(lock),'new-owner')
  assert.deepEqual(deleted,[])
  assert.equal(await locked(-10,7,async()=>assert.fail('new owner lease must be respected'),{userOnly:true}),false)
+})
+
+ test('group interactive entry point queues only explicit requests and worker delivers once',async()=>{
+ const {default:message}=await import('../../tgcloud/handlers/message.js')
+ const {groupJob,executeGroup}=await import('../../tgcloud/lib/original/group-queue.js')
+ await kv.set('original:mode',true);await storage.set('player:7','Alpha')
+ await message(groupMessage('обычный разговор').message)
+ assert.equal(queued.length,0)
+ const own=groupMessage('/myprofile@FaceitOriginalBot',5).message
+ own.reply_to_message={chat:group,from:{id:8,first_name:'PRIVATE_NAME'},message_id:4,text:'PRIVATE_TEXT'}
+ await message(own)
+ assert.equal(queued.length,1);assert.equal(calls.length,0)
+ const job=queued[0].input
+ assert.doesNotMatch(JSON.stringify(job),/PRIVATE_NAME|PRIVATE_TEXT/)
+ assert.equal(await executeGroup(job,u=>runOriginal(u,ctx())),true)
+ assert.equal(calls.filter(x=>x.method==='sendMessage').length,1)
+ assert.equal(calls.at(-1).method,'sendMessage');queued.shift();await upgrade()
+ assert.equal(calls.at(-1).method,'deleteMessage');assert.equal(calls.at(-1).message_id,5)
+ assert.equal(await executeGroup(job,u=>runOriginal(u,ctx())),false)
+ assert.equal(calls.filter(x=>x.method==='sendMessage').length,1)
+ assert.equal(await executeGroup({...job,at:Date.now()-121000},()=>{throw Error('expired')}),false)
+ assert.equal(groupJob(privateMessage('/myprofile')),null)
+ const reply=groupMessage('/profile@FaceitOriginalBot',6).message
+ reply.reply_to_message={chat:group,from:{id:8},message_id:4,text:'private conversation',forward_origin:{type:'user'}}
+ const friend=groupJob({message:reply})
+ assert.ok(friend);assert.doesNotMatch(JSON.stringify(friend),/private conversation/)
+ const {groupInteractiveRequest}=await import('../../tgcloud/lib/original/group-interactive.js')
+ assert.deepEqual(groupInteractiveRequest(friend.update.message),{op:'badsource'})
+})
+
+const {default:incoming}=await import('../../tgcloud/handlers/message.js')
+const {default:buttonPress}=await import('../../tgcloud/handlers/callback_query.js')
+const {default:groupWorker}=await import('../../tgcloud/tasks/originalGroupCard.js')
+async function warmCommand(mid=71,locale='ru'){
+ await kv.set('original:mode',true)
+ await storage.set('player:7','Alpha')
+ await kv.set('original:profile:alpha',{...p,asOf:Date.now(),playerId:'fixture-alpha'})
+ await cache.set('lab:form2:100:fixture-alpha',games)
+ api.http=()=>assert.fail('offline only')
+ const msg=groupMessage('/myprofile@FaceitOriginalBot',mid).message
+ msg.from.language_code=locale
+ await incoming(msg)
+ const job=queued.shift()
+ assert.equal(job.name,'originalGroupCard')
+ await groupWorker(job.input)
+ return job.input
+}
+test('real entry: loader before data, one confirmed upload and no command deletion until the edit resolves',async()=>{
+ const get=cache.get
+ let loaded=false
+ cache.get=async k=>{
+  if(k==='original:profile:alpha'){
+   assert.equal(calls[0].text,'⏳ Preparing your card…')
+   assert.equal(queued[0].options.delay,12)
+   loaded=true
+  }
+  return get(k)
+ }
+ const job=await warmCommand(72,'en')
+ assert.equal(loaded,true)
+ assert.deepEqual(calls.map(c=>c.method),['sendMessage'])
+ assert.deepEqual(Object.keys(calls[0]).sort(),['chat_id','disable_notification','method','text'])
+ assert.doesNotMatch(JSON.stringify(queued),/Alpha|message_id|chat_id|nickname/)
+ assert.match(values.get('original:lock:user:7'),/^released:/)
+ assert.equal(values.has('original:lock:chat:-10'),false)
+ const [watch,upload]=queued
+ await groupWorker(job)
+ assert.equal(queued.length,2)
+ const shot=await upgrade()
+ assert.deepEqual(Object.keys(shot).sort(),['chat_id','media','message_id','method','reply_markup'])
+ assert.equal(shot.message_id,101)
+ assert.equal(shot.media.type,'photo')
+ assert.equal(shot.media.media.options.type,'image/png')
+ assert.equal(Buffer.from(shot.media.media.bytes).subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+ assert.deepEqual(calls.map(c=>c.method),['sendMessage','editMessageMedia','deleteMessage'])
+ assert.equal(calls.at(-1).message_id,72)
+ await photoWorker(upload.input)
+ await photoWorker(watch.input)
+ assert.equal(calls.length,3)
+})
+test('real entry: hung media leaves no user lease, watchdog edits same loader and retry is owner-only',async()=>{
+ await warmCommand()
+ const [watch,upload]=queued.splice(0)
+ const edit=api.editMessageMedia
+ let resolve,entered
+ const start=new Promise(r=>entered=r)
+ api.editMessageMedia=body=>{entered();return new Promise(r=>resolve=r)}
+ const pending=photoWorker(upload.input)
+ await start
+ try{
+  assert.equal(await locked(-10,7,async()=>{}, {userOnly:true}),true)
+  await photoWorker(watch.input)
+  await photoWorker(watch.input)
+  assert.deepEqual(calls.map(c=>c.method),['sendMessage','editMessageText'])
+  const error=calls.at(-1)
+  assert.equal(error.message_id,101)
+  assert.match(error.text,/Не удалось/)
+  const [retry,open]=error.reply_markup.inline_keyboard[0]
+  assert.equal(retry.text,'Повторить')
+  assert.match(open.url,/^https:\/\/t\.me\/FaceitOriginalBot/)
+  for(const uid of [8,7]){
+   await buttonPress({...tap(group,101,retry.callback_data,uid).callback_query,id:'retry'+uid})
+   await groupWorker(queued.shift().input)
+   if(uid===8){assert.equal(queued.length,0);assert.equal(calls.at(-1).show_alert,true)}
+  }
+  assert.equal(calls.at(-1).text,'⏳ Готовлю карточку…')
+  assert.equal(calls.at(-1).message_id,101)
+  assert.equal(calls.filter(c=>c.method==='sendMessage').length,1)
+  api.editMessageMedia=edit
+  await upgrade()
+ }finally{
+  resolve({chat:group,message_id:101,photo:[{file_id:'fixture'}]})
+  await pending
+ }
+ assert.deepEqual(calls.filter(x=>x.method==='deleteMessage').map(x=>x.message_id),[71])
+ assert.equal(calls.filter(x=>x.method==='editMessageMedia').length,1)
+})
+test('watchdog before a delayed photo task prevents any upload, including replays',async()=>{
+ await warmCommand()
+ const [watch,upload]=queued
+ await photoWorker(watch.input)
+ await photoWorker(upload.input)
+ await photoWorker(watch.input)
+ assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageText'])
+ assert.equal(calls[1].message_id,101)
+})
+test('queue failure and invalid media acknowledgements never delete a command or post twice',async()=>{
+ const enqueue=tasks.enqueue
+ tasks.enqueue=async(name,input,options)=>{
+  if(name==='originalGroupPhoto'&&!input.watch)throw Error('queue down')
+  await enqueue(name,input,options)
+ }
+ await warmCommand()
+ await photoWorker(queued.shift().input)
+ assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageText'])
+ tasks.enqueue=enqueue
+ for(const result of [true,undefined,{message_id:102,chat:group,photo:[]},{chat:group,message_id:501,photo:[{file_id:'fixture'}]},{chat:group,message_id:106,photo:[{}]}]){
+  calls.length=0
+  api.editMessageMedia=async()=>result
+  await warmCommand(++n)
+  await upgrade()
+  assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageText'])
+ }
+})
+test('malformed group tasks and payloads are ignored without delivery',async()=>{
+ const {executeGroup,groupJob}=await import('../../tgcloud/lib/original/group-queue.js')
+ const base=groupMessage('/myprofile').message
+ for(const update of [null,{},[],{message:{...base,text:[]}}, {message:{...base,message_id:0}},
+   {message:{...base,is_topic_message:true}}, {message:{...base,from:{id:7,is_bot:true}}},
+   {callback_query:{id:'q',from:base.from,data:'d:0:gmine',message:{...base,reply_markup:{inline_keyboard:[null]}}}},
+   {message:base,callback_query:{}}]){
+  assert.equal(groupJob(update),null)
+  assert.equal(await executeGroup({at:Date.now(),update,key:'msg:-10:1'},()=>assert.fail('unsafe')),false)
+ }
+ await kv.set('original:mode',true)
+ for(const x of [null,{},[],{token:'invalid'},{token:12},{token:'zzzzzz-1234',watch:'no'}])await photoWorker(x)
+ assert.deepEqual(calls,[])
+})
+test('only an unstarted busy command gets one bounded requeue, never a repeated upload',async()=>{
+ await kv.set('original:mode',true)
+ await kv.set('original:lock:user:7','active')
+ await incoming(groupMessage('/myprofile',82).message)
+ const job=queued.shift().input
+ await groupWorker(job)
+ await groupWorker(job)
+ assert.equal(queued.length,1)
+ const retry=queued.shift()
+ assert.equal(retry.options.delay,2)
+ await groupWorker(retry.input)
+ await groupWorker(retry.input)
+ assert.equal(queued.length,0)
+ assert.equal(calls.length,0)
+})
+test('watchdog works while FACEIT load is pending, late data cannot revive a failed loader',async()=>{
+ await kv.set('original:mode',true)
+ await storage.set('player:7','Alpha')
+ let resume,started
+ const loading=new Promise(r=>started=r)
+ const job=runOriginal(groupMessage('/myprofile@FaceitOriginalBot'),{...ctx(),source:{load:()=>{
+  started()
+  return new Promise(r=>resume=r)
+ }}})
+ await loading
+ try{
+  assert.deepEqual(calls.map(c=>c.method),['sendMessage'])
+  assert.equal(queued.length,1)
+  await photoWorker(queued.shift().input)
+ }finally{resume(p);await job}
+ assert.equal(queued.length,0)
+ assert.deepEqual(calls.map(c=>c.method),['sendMessage','editMessageText'])
+ assert.equal([...values.keys()].some(k=>k.startsWith('original:metric:')),false)
+})
+test('malformed public updates do not bypass the queue into synchronous delivery',async()=>{
+ await kv.set('original:mode',true)
+ const base=groupMessage('/myprofile').message
+ for(const value of [null,{},[],{...base,text:{}},{...base,message_id:0},{...base,is_topic_message:true}])await incoming(value)
+ const cb=tap(group,11,'d:0:gmine').callback_query
+ for(const value of [null,{},[],{...cb,data:{}},{...cb,id:''},{...cb,message:{...cb.message,reply_markup:{inline_keyboard:[null]}}}])await buttonPress(value)
+ assert.equal(queued.length,0)
+ assert.equal(calls.length,0)
+})
+test('delayed upload never starts after deadline, watcher refusal makes a single error edit',async t=>{
+ let clock=Date.now()
+ t.mock.method(Date,'now',()=>clock)
+ await warmCommand()
+ const [watch,upload]=queued.splice(0)
+ clock+=12001
+ await photoWorker(upload.input)
+ await photoWorker(watch.input)
+ assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageText'])
+ calls.length=0
+ const enqueue=tasks.enqueue
+ tasks.enqueue=async(name,input,options)=>{
+  if(input.watch)throw Error('task refused')
+  await enqueue(name,input,options)
+ }
+ await warmCommand(78)
+ assert.deepEqual(calls.map(x=>x.method),['sendMessage','editMessageText'])
+ assert.ok(calls[1].reply_markup.inline_keyboard[0][0].url)
+ assert.equal(queued.length,0)
+})
+test('unconfirmed loader send is never repeated on task replay',async()=>{
+ let sends=0
+ api.sendMessage=async()=>{sends++;throw Error('outcome unknown')}
+ await assert.rejects(warmCommand())
+ await incoming(groupMessage('/myprofile@FaceitOriginalBot',71).message)
+ await groupWorker(queued.shift().input)
+ assert.equal(sends,1)
+ assert.equal(queued.length,0)
+ assert.match(values.get('original:lock:user:7'),/^released:/)
 })
